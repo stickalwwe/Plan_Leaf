@@ -189,9 +189,9 @@ img{display:block}
 .direction{
   display:block;margin-top:7px;font-family:var(--font-serif);
   font-size:calc(10.5px * var(--fs,1));line-height:1.7;letter-spacing:.02em;color:#a58caf;
-  opacity:0;transition:opacity .35s ease;
+  opacity:1;
 }
-.msg-item.done .direction{opacity:1}
+.msg-item.done .direction,.msg .direction{opacity:1}
 .msg.me .direction{text-align:right;color:#a184ad}
 .bubble{
   position:relative;padding:12px 17px;border-radius:6px 18px 18px 18px;
