@@ -802,3 +802,80 @@ body{font-size:calc(14px * var(--fs,1))}
   .hud-cell{padding:7px 9px}
   .hud-clock b{font-size:calc(17px * var(--fs,1))}
 }
+
+/* ============================================================
+   全屏阅读 · 楼层切换（2026-12-02）
+   ============================================================ */
+.fs-ico-exit{display:none}
+html.lm-fs .fs-ico-enter{display:none}
+html.lm-fs .fs-ico-exit{display:block}
+
+/* 顶部楼层组 */
+.chat-now{margin-left:auto}
+.floor-nav{
+  display:flex;align-items:center;gap:1px;flex:none;margin-left:10px;
+  padding:3px;border-radius:99px;
+  background:rgba(255,255,255,.6);border:1px solid rgba(255,255,255,.92);
+  box-shadow:0 4px 14px rgba(150,110,150,.12);
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+}
+.floor-btn{
+  position:relative;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;
+  font-size:calc(15px * var(--fs,1));line-height:1;color:#8d6f9d;
+  transition:background .16s ease,color .16s ease,opacity .16s ease;
+}
+.floor-btn:hover:not(:disabled){background:rgba(255,255,255,.92);color:#b16997}
+.floor-btn:disabled{opacity:.28;cursor:default}
+.floor-label{
+  min-width:44px;text-align:center;white-space:nowrap;
+  font-size:calc(9.5px * var(--fs,1));letter-spacing:.06em;color:#6b5878;
+  font-variant-numeric:tabular-nums;
+}
+.floor-latest{
+  margin-left:2px;padding:5px 9px;border-radius:99px;
+  font-size:calc(9px * var(--fs,1));letter-spacing:.04em;color:#7d5d8f;
+  background:rgba(255,238,246,.8);border:1px solid rgba(255,255,255,.9);
+  transition:opacity .16s ease,background .16s ease;
+}
+.floor-latest:hover:not(:disabled){background:rgba(255,228,240,.95)}
+.floor-latest:disabled{opacity:.3;cursor:default}
+.floor-btn.is-new{
+  color:#fff;background:linear-gradient(135deg,#f78fbd,#b88cf0);
+  animation:floorGlow 1.8s ease-in-out infinite;
+}
+.floor-btn.is-new::after{
+  content:attr(data-new);position:absolute;top:-5px;right:-5px;
+  min-width:14px;height:14px;padding:0 3px;border-radius:99px;
+  background:#e8609b;color:#fff;font-size:8px;line-height:14px;text-align:center;
+  box-shadow:0 2px 6px rgba(200,60,120,.4);
+}
+@keyframes floorGlow{
+  0%,100%{box-shadow:0 0 0 3px rgba(240,143,187,.16),0 5px 14px rgba(214,120,180,.28)}
+  50%{box-shadow:0 0 0 7px rgba(240,143,187,.06),0 8px 22px rgba(214,120,180,.46)}
+}
+
+/* 全屏态：覆盖渲染器注入的 --parent-width 限制 */
+html.lm-fs,html.lm-fs body{width:100%!important;max-width:none!important}
+html.lm-fs .stage{width:min(1100px,calc(100% - 32px))}
+html.lm-fs .hud{padding-top:calc(18px + env(safe-area-inset-top,0px));padding-left:18px;padding-right:18px}
+html.lm-fs .chat-foot{padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+html.lm-fs .toast{bottom:calc(108px + env(safe-area-inset-bottom,0px))}
+html.lm-fs .settings{max-height:calc(var(--ui-h) - 96px)}
+
+@media (max-width:820px){
+  .chat-now{display:none}
+  .floor-nav{margin-left:auto}
+}
+@media (max-width:560px){
+  .chat-head{padding:12px 14px 11px;gap:8px}
+  .floor-nav{padding:2px}
+  .floor-btn{width:24px;height:24px;font-size:calc(14px * var(--fs,1))}
+  .floor-label{min-width:36px;font-size:calc(8.5px * var(--fs,1))}
+  .floor-latest{padding:4px 6px;font-size:calc(8px * var(--fs,1))}
+  #fs-toggle span{display:none}
+  #fs-toggle::after{content:"全屏";font-size:calc(10.5px * var(--fs,1));letter-spacing:.08em;color:#6d5c7b;white-space:nowrap}
+  html.lm-fs #fs-toggle::after{content:"退出"}
+  html.lm-fs .hud{padding-left:10px;padding-right:10px}
+  html.lm-fs .stage{width:calc(100% - 20px)}
+}
+

@@ -146,6 +146,388 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     }
   }
 
+  /* ---------------- 全屏阅读 ---------------- */
+  const FS = { on: false, mode: null, host: null, style: null, savedScroll: 0, ancestors: [], resizeBound: false };
+
+  function parentDoc() {
+    try {
+      if (window.parent && window.parent !== window) {
+        void window.parent.document.documentElement;
+        return window.parent.document;
+      }
+    } catch (e) {}
+    return null;
+  }
+  function frameEl() {
+    try { return window.frameElement || null; } catch (e) { return null; }
+  }
+  function fsHeight() {
+    const vv = window.visualViewport;
+    return Math.max(320, Math.round((vv && vv.height) || window.innerHeight || 780));
+  }
+  function syncFsSize() {
+    if (!FS.on) return;
+    document.documentElement.style.setProperty('--ui-h', fsHeight() + 'px');
+    syncHudHeight();
+  }
+  function onFsResize() { syncFsSize(); }
+  function bindFsResize(on) {
+    if (on && !FS.resizeBound) {
+      window.addEventListener('resize', onFsResize);
+      window.addEventListener('orientationchange', onFsResize);
+      if (window.visualViewport) window.visualViewport.addEventListener('resize', onFsResize);
+      FS.resizeBound = true;
+    } else if (!on && FS.resizeBound) {
+      window.removeEventListener('resize', onFsResize);
+      window.removeEventListener('orientationchange', onFsResize);
+      if (window.visualViewport) window.visualViewport.removeEventListener('resize', onFsResize);
+      FS.resizeBound = false;
+    }
+  }
+  function tryOrientationLock() {
+    try {
+      const o = window.screen && screen.orientation;
+      if (o && typeof o.lock === 'function') {
+        const p = o.lock('landscape');
+        if (p && typeof p.catch === 'function') p.catch(function () {});
+      }
+    } catch (e) {}
+  }
+  const PARENT_FS_CSS = [
+    'html.lm-fs-on,html.lm-fs-on body{overflow:hidden!important}',
+    '.lm-fs-host{position:fixed!important;inset:0!important;top:0!important;left:0!important;',
+    'width:100vw!important;height:100vh!important;height:100dvh!important;max-width:none!important;',
+    'min-width:0!important;margin:0!important;border:0!important;border-radius:0!important;',
+    'background:#0d0b12!important;z-index:2147483000!important}'
+  ].join('');
+  function enterParentFs(fe, pdoc) {
+    try {
+      const win = pdoc.defaultView || window;
+      FS.host = fe;
+      FS.savedScroll = (pdoc.scrollingElement || pdoc.documentElement).scrollTop || 0;
+      let style = pdoc.getElementById('lm-fs-style');
+      if (!style) {
+        style = pdoc.createElement('style');
+        style.id = 'lm-fs-style';
+        style.textContent = PARENT_FS_CSS;
+        (pdoc.head || pdoc.body).appendChild(style);
+      }
+      FS.style = style;
+      pdoc.documentElement.classList.add('lm-fs-on');
+      let el = fe.parentElement || (fe.getRootNode && fe.getRootNode().host);
+      let guard = 0;
+      while (el && el !== pdoc.documentElement && guard++ < 40) {
+        let cs = null;
+        try { cs = win.getComputedStyle(el); } catch (e) { break; }
+        const wc = String(cs.willChange || '');
+        const risky = (cs.transform && cs.transform !== 'none') ||
+          (cs.filter && cs.filter !== 'none') ||
+          (cs.perspective && cs.perspective !== 'none') ||
+          (cs.contain && cs.contain !== 'none') ||
+          /transform|filter|perspective/.test(wc);
+        if (risky) {
+          FS.ancestors.push({ el: el, cssText: el.getAttribute('style') });
+          el.style.setProperty('transform', 'none', 'important');
+          el.style.setProperty('filter', 'none', 'important');
+          el.style.setProperty('perspective', 'none', 'important');
+          el.style.setProperty('contain', 'none', 'important');
+        }
+        el = el.parentElement || (el.getRootNode && el.getRootNode().host);
+      }
+      fe.classList.add('lm-fs-host');
+      fe.setAttribute('allowfullscreen', '');
+      fe.setAttribute('allow', 'fullscreen');
+    } catch (e) {
+      console.warn('[泪眸湿韶华] 全屏接管失败', e);
+    }
+  }
+  function exitParentFs() {
+    if (!FS.host) return;
+    const host = FS.host;
+    const style = FS.style;
+    const scroll = FS.savedScroll;
+    FS.host = null; FS.style = null;
+    try {
+      const pdoc = host.ownerDocument;
+      pdoc.documentElement.classList.remove('lm-fs-on');
+      FS.ancestors.forEach(function (a) {
+        if (a.cssText === null) a.el.removeAttribute('style');
+        else a.el.setAttribute('style', a.cssText);
+      });
+      FS.ancestors = [];
+      host.classList.remove('lm-fs-host');
+      if (style && style.parentNode) style.parentNode.removeChild(style);
+      const sc = pdoc.scrollingElement || pdoc.documentElement;
+      if (sc) sc.scrollTop = scroll;
+    } catch (e) {}
+  }
+  function updateFsButton(on) {
+    const b = $('#fs-toggle');
+    if (!b) return;
+    const label = $('#fs-label');
+    if (label) label.textContent = on ? '退出' : '全屏';
+    b.setAttribute('aria-label', on ? '退出全屏' : '全屏阅读');
+    b.classList.toggle('on', on);
+  }
+  async function enterFs() {
+    if (FS.on) return;
+    const fe = frameEl();
+    const pdoc = parentDoc();
+    if (fe) {
+      try { fe.setAttribute('allowfullscreen', ''); fe.setAttribute('allow', 'fullscreen'); } catch (e) {}
+    }
+    /* 1) 优先原生全屏：安卓 Chromium 成功后可顺带锁定横屏 */
+    let native = false;
+    try {
+      if (document.documentElement && typeof document.documentElement.requestFullscreen === 'function') {
+        await document.documentElement.requestFullscreen();
+        native = true;
+      }
+    } catch (e) { native = false; }
+
+    FS.on = true;
+    FS.mode = native ? 'native' : (fe && pdoc ? 'parent' : 'local');
+    if (FS.mode === 'parent') enterParentFs(fe, pdoc);
+    document.documentElement.classList.add('lm-fs');
+    document.body.classList.add('lm-fs');
+    bindFsResize(true);
+    syncFsSize();
+    updateFsButton(true);
+    if (native) {
+      tryOrientationLock();
+    } else if (FS.mode === 'local') {
+      toast('当前环境不支持真正全屏，已铺满界面');
+    }
+    if (window.innerHeight > window.innerWidth + 40) {
+      setTimeout(function () { if (FS.on) toast('竖屏已铺满 · 横屏阅读更舒适'); }, 700);
+    }
+  }
+  async function exitFs() {
+    if (!FS.on) return;
+    const mode = FS.mode;
+    FS.on = false;
+    FS.mode = null;
+    if (mode === 'native' && document.fullscreenElement) {
+      try { await document.exitFullscreen(); } catch (e) {}
+    }
+    if (mode === 'parent') exitParentFs();
+    document.documentElement.classList.remove('lm-fs');
+    document.body.classList.remove('lm-fs');
+    document.documentElement.style.removeProperty('--ui-h');
+    bindFsResize(false);
+    try {
+      if (window.screen && screen.orientation && typeof screen.orientation.unlock === 'function') screen.orientation.unlock();
+    } catch (e) {}
+    updateFsButton(false);
+    requestAnimationFrame(function () { syncHudHeight(); });
+  }
+  document.addEventListener('fullscreenchange', function () {
+    if (FS.on && FS.mode === 'native' && !document.fullscreenElement) exitFs();
+  });
+  window.addEventListener('pagehide', function () {
+    if (FS.on && FS.mode === 'parent') exitParentFs();
+  });
+
+  /* ---------------- 楼层切换 ---------------- */
+  const FLOOR = { ownId: null, viewId: null, ids: [], latestId: null, generating: false, busy: false, cache: {}, pollTimer: null };
+  const GEN = { generating: false };
+
+  function getParentContext() {
+    try {
+      const p = window.parent;
+      if (p && p !== window && p.SillyTavern && typeof p.SillyTavern.getContext === 'function') {
+        return p.SillyTavern.getContext();
+      }
+    } catch (e) {}
+    try {
+      if (typeof SillyTavern !== 'undefined' && SillyTavern.getContext) return SillyTavern.getContext();
+    } catch (e) {}
+    return null;
+  }
+  function isShown(el, doc) {
+    try {
+      const cs = (doc.defaultView || window).getComputedStyle(el);
+      return cs.display !== 'none' && cs.visibility !== 'hidden' && el.getClientRects().length > 0;
+    } catch (e) { return false; }
+  }
+  function detectGenerating() {
+    const pdoc = parentDoc();
+    if (pdoc) {
+      const stop = pdoc.querySelector('#mes_stop');
+      if (stop) return isShown(stop, pdoc);
+    }
+    const ctx = getParentContext();
+    if (ctx) {
+      try {
+        if (typeof ctx.isGenerating === 'function') return !!ctx.isGenerating();
+        if (typeof ctx.isGenerating === 'boolean') return ctx.isGenerating;
+      } catch (e) {}
+    }
+    return GEN.generating;
+  }
+  function isCardFloor(text) {
+    return /<StatusPlaceHolderImpl\s*\/?>/i.test(String(text || ''));
+  }
+  function listFloors() {
+    const out = [];
+    const ctx = getParentContext();
+    if (ctx && Array.isArray(ctx.chat)) {
+      ctx.chat.forEach(function (m, i) {
+        if (!m || m.is_user || m.is_system) return;
+        if (isCardFloor(m.mes)) out.push(i);
+      });
+      if (out.length) return out;
+    }
+    try {
+      if (typeof getChatMessages === 'function') {
+        const list = getChatMessages('0-{{lastMessageId}}') || [];
+        list.forEach(function (m) {
+          if (!m || m.is_user) return;
+          if (isCardFloor(m.message || m.mes)) out.push(Number(m.message_id));
+        });
+      }
+    } catch (e) {}
+    if (out.length) return out.sort(function (a, b) { return a - b; });
+    const pdoc = parentDoc();
+    if (pdoc) {
+      qa('#chat .mes', pdoc).forEach(function (el) {
+        const id = Number(el.getAttribute('mesid'));
+        if (!Number.isFinite(id)) return;
+        if (el.getAttribute('is_user') === 'true') return;
+        if (el.querySelector('iframe[id^="message-iframe-"]')) out.push(id);
+      });
+    }
+    return out.sort(function (a, b) { return a - b; });
+  }
+  function renderFloorNav() {
+    const nav = $('#floor-nav');
+    if (!nav) return;
+    const ids = FLOOR.ids;
+    nav.style.display = ids.length >= 2 ? '' : 'none';
+    const i = ids.indexOf(FLOOR.viewId);
+    const label = $('#floor-label');
+    if (label) label.textContent = ids.length ? ((i >= 0 ? i + 1 : '—') + ' / ' + ids.length) : '—';
+    nav.title = FLOOR.viewId !== null ? '当前第 ' + (FLOOR.viewId + 1) + ' 楼' : '';
+    const prev = $('#floor-prev');
+    const next = $('#floor-next');
+    const last = $('#floor-latest');
+    if (prev) prev.disabled = i <= 0;
+    const hasNext = i >= 0 && i < ids.length - 1;
+    const unread = ids.filter(function (id) { return FLOOR.viewId !== null && id > FLOOR.viewId; }).length;
+    if (next) {
+      next.disabled = !hasNext;
+      const glow = unread > 0 && !FLOOR.generating;
+      next.classList.toggle('is-new', glow);
+      if (glow) next.setAttribute('data-new', String(Math.min(unread, 99)));
+      else next.removeAttribute('data-new');
+      next.title = glow ? '有新楼层，点击查看（' + unread + ' 层未读）' : '下一层';
+    }
+    if (last) last.disabled = !ids.length || FLOOR.viewId === FLOOR.latestId;
+    const browsing = FLOOR.latestId !== null && FLOOR.viewId !== FLOOR.latestId;
+    document.body.classList.toggle('lm-browsing', browsing);
+    if (typeof window.__LM_REVEAL_SYNC__ === 'function') window.__LM_REVEAL_SYNC__();
+  }
+  function refreshFloors() {
+    const ids = listFloors();
+    FLOOR.ids = ids;
+    FLOOR.latestId = ids.length ? ids[ids.length - 1] : null;
+    FLOOR.generating = detectGenerating();
+    if (FLOOR.viewId === null) {
+      FLOOR.viewId = (FLOOR.ownId !== null && ids.indexOf(FLOOR.ownId) >= 0) ? FLOOR.ownId : FLOOR.latestId;
+    }
+    if (FLOOR.viewId !== null && ids.length && ids.indexOf(FLOOR.viewId) < 0) {
+      const lower = ids.filter(function (id) { return id < FLOOR.viewId; });
+      FLOOR.viewId = lower.length ? lower[lower.length - 1] : ids[0];
+    }
+    renderFloorNav();
+  }
+  async function readFloorStat(id) {
+    const m = getMvu();
+    if (!m) return null;
+    for (let t = 0; t < 5; t++) {
+      try {
+        const d = await m.getMvuData({ type: 'message', message_id: id });
+        if (d && isObj(d.stat_data) && Object.keys(d.stat_data).length) return d.stat_data;
+      } catch (e) {}
+      await new Promise(function (r) { setTimeout(r, 400); });
+    }
+    return null;
+  }
+  function applyFloor(id, sd) {
+    const from = FLOOR.viewId;
+    FLOOR.viewId = id;
+    MSG_ID = id;
+    DATA.value = sd;
+    renderAll();
+    renderFloorNav();
+    window.dispatchEvent(new CustomEvent('lm:floor-changed', {
+      detail: { from: from, to: id, latest: FLOOR.latestId }
+    }));
+  }
+  async function tryGoFloor(id) {
+    if (FLOOR.ids.indexOf(id) < 0 || id === FLOOR.viewId) return false;
+    const sd = await readFloorStat(id);
+    if (!sd) {
+      toast('第 ' + (id + 1) + ' 楼暂无变量快照');
+      return false;
+    }
+    applyFloor(id, sd);
+    return true;
+  }
+  async function stepFloor(dir) {
+    if (FLOOR.busy) return;
+    FLOOR.busy = true;
+    try {
+      let i = FLOOR.ids.indexOf(FLOOR.viewId);
+      if (i < 0) i = dir > 0 ? -1 : FLOOR.ids.length;
+      for (i += dir; i >= 0 && i < FLOOR.ids.length; i += dir) {
+        if (await tryGoFloor(FLOOR.ids[i])) return;
+      }
+      toast(dir > 0 ? '已经是最新楼层' : '已经是最早楼层');
+    } finally {
+      FLOOR.busy = false;
+    }
+  }
+  async function goLatestFloor() {
+    if (FLOOR.busy || FLOOR.latestId === null || FLOOR.viewId === FLOOR.latestId) return;
+    FLOOR.busy = true;
+    try { await tryGoFloor(FLOOR.latestId); } finally { FLOOR.busy = false; }
+  }
+  function watchFloors() {
+    const names = [];
+    try {
+      if (typeof tavern_events !== 'undefined' && tavern_events) {
+        ['MESSAGE_RECEIVED', 'MESSAGE_SENT', 'MESSAGE_DELETED', 'MESSAGE_SWIPED', 'MESSAGE_UPDATED', 'CHAT_CHANGED', 'GENERATION_STARTED', 'GENERATION_ENDED'].forEach(function (k) {
+          const v = tavern_events[k];
+          if (v && names.indexOf(v) < 0) names.push(v);
+        });
+      }
+    } catch (e) {}
+    const handler = function (name) {
+      try {
+        if (typeof tavern_events !== 'undefined' && tavern_events) {
+          if (name === tavern_events.GENERATION_STARTED) GEN.generating = true;
+          else if (name === tavern_events.GENERATION_ENDED) GEN.generating = false;
+        }
+      } catch (e) {}
+      FLOOR.cache = {};
+      setTimeout(refreshFloors, 350);
+    };
+    names.forEach(function (name) {
+      try {
+        if (typeof eventOn === 'function') eventOn(name, handler);
+        else if (window.parent && typeof window.parent.eventOn === 'function') window.parent.eventOn(name, handler);
+      } catch (e) {}
+    });
+    FLOOR.pollTimer = setInterval(function () {
+      if (document.visibilityState === 'visible') refreshFloors();
+    }, 2000);
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') refreshFloors();
+    });
+    window.addEventListener('beforeunload', function () { clearInterval(FLOOR.pollTimer); });
+  }
+
   /* ---------------- 发送到外部系统 ---------------- */
   function fillInput(text) {
     const cmd = '/setinput ' + String(text).replace(/\|/g, '｜');
@@ -787,6 +1169,15 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
 
     $('#next-btn').addEventListener('click', () => sendAction('继续'));
 
+    const fsBtn = $('#fs-toggle');
+    if (fsBtn) fsBtn.addEventListener('click', () => { FS.on ? exitFs() : enterFs(); });
+    const floorPrev = $('#floor-prev');
+    if (floorPrev) floorPrev.addEventListener('click', () => stepFloor(-1));
+    const floorNext = $('#floor-next');
+    if (floorNext) floorNext.addEventListener('click', () => stepFloor(1));
+    const floorLatest = $('#floor-latest');
+    if (floorLatest) floorLatest.addEventListener('click', goLatestFloor);
+
     document.addEventListener('click', e => {
       const z = e.target.closest('[data-zoom]');
       if (!z) return;
@@ -796,7 +1187,16 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     }, true);
 
     document.addEventListener('keydown', e => {
-      if (e.key === 'Escape') { closeDock(); closeDrawer(); closeSettings(); closeLightbox(); }
+      if (e.key === 'Escape') {
+        const openPanel = document.querySelector('.dock.open, .drawer.open, .settings.open, #lightbox.show');
+        closeDock(); closeDrawer(); closeSettings(); closeLightbox();
+        if (!openPanel && FS.on) exitFs();
+      }
+      const tag = (e.target && e.target.tagName || '').toLowerCase();
+      if (FS.on && !/input|textarea|select/.test(tag) && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
+        e.preventDefault();
+        stepFloor(e.key === 'ArrowRight' ? 1 : -1);
+      }
       const z = e.target.closest && e.target.closest('[data-zoom]');
       if (z && (e.key === 'Enter' || e.key === ' ')) {
         e.preventDefault();
@@ -863,6 +1263,9 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     window.addEventListener('resize', syncHudHeight);
     window.addEventListener('orientationchange', syncHudHeight);
     MSG_ID = resolveMsgId();
+    const own = Number(MSG_ID);
+    FLOOR.ownId = Number.isFinite(own) ? own : null;
+    FLOOR.viewId = FLOOR.ownId;
     const m = await waitMvu();
     let data = null;
     if (m) {
@@ -880,7 +1283,14 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     DATA.value = data || {};
     renderAll();
     if (m) {
+      refreshFloors();
+      if (FLOOR.latestId !== null && FLOOR.viewId !== FLOOR.latestId) {
+        window.dispatchEvent(new CustomEvent('lm:floor-changed', {
+          detail: { from: FLOOR.viewId, to: FLOOR.viewId, initial: true }
+        }));
+      }
       watchUpdates();
+      watchFloors();
     } else {
       const tip = data ? '演示模式（未连接酒馆）' : '未检测到 MVU 变量，界面为空白状态';
       toast(tip);
