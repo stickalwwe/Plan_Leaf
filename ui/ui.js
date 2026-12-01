@@ -521,8 +521,9 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     DATA.value = sd;
     renderAll();
     renderFloorNav();
+    const live = FLOOR.latestId !== null && id === FLOOR.latestId;
     window.dispatchEvent(new CustomEvent('lm:floor-changed', {
-      detail: { from: from, to: id, latest: FLOOR.latestId }
+      detail: { from: from, to: id, latest: FLOOR.latestId, mode: live ? 'live' : 'history' }
     }));
   }
   async function tryGoFloor(id) {
@@ -1409,9 +1410,11 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     if (m) {
       refreshFloors();
       if (FLOOR.latestId !== null && FLOOR.viewId !== FLOOR.latestId) {
-        window.dispatchEvent(new CustomEvent('lm:floor-changed', {
-          detail: { from: FLOOR.viewId, to: FLOOR.viewId, initial: true }
-        }));
+        setTimeout(function () {
+          window.dispatchEvent(new CustomEvent('lm:floor-changed', {
+            detail: { from: FLOOR.viewId, to: FLOOR.viewId, initial: true, mode: 'history' }
+          }));
+        }, 0);
       }
       watchUpdates();
       watchFloors();
