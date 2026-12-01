@@ -926,5 +926,23 @@ html.lm-fs .settings{max-height:calc(var(--ui-h) - 96px)}
   .feed{padding:12px 16px 6px}
   .chat-foot{padding:8px 16px 10px}
   .toast{bottom:80px}
+  /* 恢复时间下方的日期行 */
+  html.lm-fs .hud-date{display:block}
+  html.lm-fs .hud-clock small{display:block;white-space:nowrap;font-size:calc(9.5px * var(--fs,1));letter-spacing:.06em;margin-top:2px}
+  html.lm-fs .hud-left{flex:none}
+  html.lm-fs .hud-clock{flex:none}
 }
+
+/* 手机全屏：保证「时间 + 日期」完整显示；空间不够时收起天气与按钮文字 */
+@media (max-width:560px){
+  html.lm-fs .hud-left{flex:none}
+  html.lm-fs .hud-clock{flex:none}
+  html.lm-fs .hud-date{display:block;white-space:nowrap}
+  html.lm-fs .hud-clock small{display:block;white-space:nowrap;font-size:calc(9.5px * var(--fs,1));letter-spacing:.06em;margin-top:3px}
+  html.lm-fs .hud-weather{display:none}
+  html.lm-fs .history-btn span{display:none}
+  html.lm-fs .history-btn{padding:9px;gap:0}
+  html.lm-fs #settings-open::after,html.lm-fs #history-open::after,html.lm-fs #fs-toggle::after{display:none}
+}
+
 
