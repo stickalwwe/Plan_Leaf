@@ -945,4 +945,21 @@ html.lm-fs .settings{max-height:calc(var(--ui-h) - 96px)}
   html.lm-fs #settings-open::after,html.lm-fs #history-open::after,html.lm-fs #fs-toggle::after{display:none}
 }
 
+/* 全屏：地点也保留；空间不足时自动换行，不裁切 */
+html.lm-fs .hud-left{flex:1 1 auto;min-width:0;flex-wrap:wrap}
+html.lm-fs .hud-cell + .hud-cell::before{display:none}
+html.lm-fs .hud-loc{display:flex;flex:0 1 auto;min-width:0}
+html.lm-fs .hud-loc > div{min-width:0}
+html.lm-fs .hud-loc small{display:none}
+html.lm-fs .hud-loc b{
+  display:block;font-size:calc(10.5px * var(--fs,1));white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis;max-width:100%;
+}
+html.lm-fs .hud-loc .hud-ico{width:14px;height:14px}
+@media (max-width:560px){
+  html.lm-fs .hud-loc{flex:1 1 100%}
+  html.lm-fs .hud-loc b{white-space:normal;overflow:visible;text-overflow:clip;line-height:1.35}
+}
+
+
 

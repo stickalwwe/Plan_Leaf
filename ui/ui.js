@@ -1170,6 +1170,7 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     renderSettings();
     renderBackground();
     renderHud();
+    syncHudHeight();
     renderFeed();
     renderCounter();
     renderDockBar();
