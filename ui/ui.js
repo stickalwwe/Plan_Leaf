@@ -589,38 +589,66 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     window.addEventListener('beforeunload', function () { clearInterval(FLOOR.pollTimer); });
   }
 
-  /* ---------------- 发送到外部系统 ---------------- */
-  function fillInput(text) {
-    const cmd = '/setinput ' + String(text).replace(/\|/g, '｜');
+  /* ---------------- 直接发送到酒馆 ---------------- */
+  function slashSend(text) {
+    const t = String(text == null ? '' : text).trim();
+    if (!t) return false;
+    const cmd = '/send ' + t.replace(/\|/g, '｜').replace(/[\r\n]+/g, ' ');
     try {
       if (window.parent && window.parent !== window && typeof window.parent.triggerSlash === 'function') {
         Promise.resolve(window.parent.triggerSlash(cmd)).catch(() => {});
-        return 'slash';
+        return true;
       }
     } catch (e) {}
     try {
-      if (typeof triggerSlash === 'function') { Promise.resolve(triggerSlash(cmd)).catch(() => {}); return 'slash'; }
+      if (typeof triggerSlash === 'function') {
+        Promise.resolve(triggerSlash(cmd)).catch(() => {});
+        return true;
+      }
     } catch (e) {}
     try {
       if (typeof SillyTavern !== 'undefined' && SillyTavern.getContext) {
         const c = SillyTavern.getContext();
-        if (c && typeof c.executeSlashCommands === 'function') { c.executeSlashCommands(cmd); return 'slash'; }
+        if (c && typeof c.executeSlashCommands === 'function') {
+          c.executeSlashCommands(cmd);
+          return true;
+        }
       }
     } catch (e) {}
+    return false;
+  }
+  function clickSend(text) {
     try {
       const w = (window.parent && window.parent !== window) ? window.parent : window;
-      const ta = (w.document || document).querySelector('#send_textarea');
-      if (ta) { ta.value = String(text); ta.dispatchEvent(new Event('input', { bubbles: true })); return 'input'; }
+      const doc = w.document || document;
+      const ta = doc.querySelector('#send_textarea');
+      const btn = doc.querySelector('#send_but');
+      if (ta) {
+        ta.value = String(text);
+        ta.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      if (btn) {
+        btn.click();
+        return true;
+      }
     } catch (e) {}
-    try { if (navigator.clipboard) { navigator.clipboard.writeText(String(text)); return 'clip'; } } catch (e) {}
-    return null;
+    return false;
   }
   function sendAction(text) {
-    const r = fillInput(text);
-    if (r === 'slash') toast('已写入输入框：' + text);
-    else if (r === 'input') toast('已写入输入框：' + text);
-    else if (r === 'clip') toast('未连接酒馆，内容已复制');
-    else toast('请手动输入：' + text);
+    const t = String(text == null ? '' : text).trim();
+    if (!t) return;
+    if (slashSend(t) || clickSend(t)) {
+      toast('已发送');
+      return;
+    }
+    try {
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(t);
+        toast('未连接酒馆，内容已复制');
+        return;
+      }
+    } catch (e) {}
+    toast('请手动发送：' + t.slice(0, 24));
   }
 
   let toastTimer = null;
