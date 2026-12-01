@@ -50,6 +50,7 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     { id: 'round', label: '圆体', css: '"Yuanti SC","YouYuan","PingFang SC","Microsoft YaHei",sans-serif' }
   ];
   const SIZES = [9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24];
+  const SCALES = [70, 75, 80, 85, 90, 95, 100, 105, 110, 120];
 
   /* ---------------- 素材源（本地 / GitHub CDN） ----------------
      留空 = 用相对路径（本地预览、同目录打开图片时可用）
@@ -208,8 +209,7 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
   }
   function syncFsSize() {
     if (!FS.on) return;
-    document.documentElement.style.setProperty('--ui-h', fsHeight() + 'px');
-    syncHudHeight();
+    applyUiMetrics();
   }
   function onFsResize() { syncFsSize(); }
   function bindFsResize(on) {
@@ -371,7 +371,7 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     document.documentElement.classList.remove('lm-fs');
     document.body.classList.remove('lm-fs');
     closeDock();
-    document.documentElement.style.removeProperty('--ui-h');
+    applyUiMetrics();
     bindFsResize(false);
     try {
       if (window.screen && screen.orientation && typeof screen.orientation.unlock === 'function') screen.orientation.unlock();
@@ -735,6 +735,20 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     const v = get('界面.设置.音效', true);
     return v !== false && v !== 'false' && v !== 0;
   }
+  function currentScale() {
+    const n = Number(get('界面.设置.缩放', 100));
+    return Number.isFinite(n) ? Math.min(130, Math.max(60, Math.round(n))) : 100;
+  }
+  /* 屏幕缩放：用 html zoom 缩放整个界面，并反向修正 --ui-h，保证仍然铺满 */
+  function applyUiMetrics() {
+    const z = currentScale() / 100;
+    const de = document.documentElement;
+    if (Math.abs(z - 1) < 0.001) de.style.removeProperty('zoom');
+    else de.style.zoom = String(z);
+    const base = FS.on ? fsHeight() : 780;
+    de.style.setProperty('--ui-h', Math.round(base / z) + 'px');
+    syncHudHeight();
+  }
   function applySettings() {
     document.documentElement.style.setProperty('--font-ui', currentFont().css);
     document.documentElement.style.setProperty('--fs', String(currentSize() / 14));
@@ -745,6 +759,10 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     const sfxOn = currentSfx();
     window.__LM_SFX_ON = sfxOn;
     qa('#sfx-seg .seg-item').forEach(b => b.classList.toggle('on', (b.dataset.sfx === '1') === sfxOn));
+    qa('#scale-seg .seg-item').forEach(b => b.classList.toggle('on', Number(b.dataset.scale) === currentScale()));
+    const scaleNow = $('#scale-now');
+    if (scaleNow) scaleNow.textContent = currentScale() + ' %';
+    applyUiMetrics();
   }
   function renderSettings() {
     const fs = $('#font-seg');
@@ -763,6 +781,15 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
         const b = e.target.closest('[data-size]');
         if (!b) return;
         applySetting('界面.设置.字号', Number(b.dataset.size));
+      });
+    }
+    const sc = $('#scale-seg');
+    if (sc && !sc.children.length) {
+      sc.innerHTML = SCALES.map(n => `<button class="seg-item" type="button" data-scale="${n}">${n}%</button>`).join('');
+      sc.addEventListener('click', e => {
+        const b = e.target.closest('[data-scale]');
+        if (!b) return;
+        applySetting('界面.设置.缩放', Number(b.dataset.scale));
       });
     }
     const xs = $('#sfx-seg');
@@ -1134,7 +1161,8 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
   function syncHudHeight() {
     const hud = $('.hud');
     if (!hud) return;
-    document.documentElement.style.setProperty('--hud-h', Math.round(hud.getBoundingClientRect().height) + 'px');
+    const z = currentScale() / 100 || 1;
+    document.documentElement.style.setProperty('--hud-h', Math.round(hud.getBoundingClientRect().height / z) + 'px');
   }
 
   function renderAll() {
