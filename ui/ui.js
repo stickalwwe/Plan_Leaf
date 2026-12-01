@@ -1200,6 +1200,8 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     if (!m || FLOOR.latestId === null) return;
     /* 只在浏览最新楼层时回填，避免把历史楼层的台词乱序追加到记录末尾 */
     if (FLOOR.viewId !== FLOOR.latestId) return;
+    /* 逐条显示/打字进行中不写回，等阅读停顿后再落库，避免打断动画 */
+    if (window.__LM_REVEAL_BUSY__) { scheduleHistorySync(); return; }
     const shown = document.querySelectorAll('#feed-inner > .lm-shown').length;
     const feed = feedTalk();
     const n = Math.min(shown, feed.length);
