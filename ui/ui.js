@@ -390,7 +390,7 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
   });
 
   /* ---------------- 楼层切换 ---------------- */
-  const FLOOR = { ownId: null, viewId: null, ids: [], latestId: null, generating: false, busy: false, pollTimer: null };
+  const FLOOR = { ownId: null, viewId: null, ids: [], latestId: null, generating: false, busy: false, pollTimer: null, newCount: 0 };
   const GEN = { generating: false };
 
   function getParentContext() {
@@ -514,16 +514,27 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     }
     return null;
   }
-  function applyFloor(id, sd) {
+  function talkLen(sd) {
+    return sd && Array.isArray(sd.谈话) ? sd.谈话.length : 0;
+  }
+  async function computeNewCount(id, sd) {
+    const curLen = talkLen(sd);
+    const idx = FLOOR.ids.indexOf(id);
+    if (idx <= 0) return curLen;
+    const prevSd = await readFloorStat(FLOOR.ids[idx - 1]);
+    return Math.max(0, curLen - talkLen(prevSd));
+  }
+  function applyFloor(id, sd, newCount) {
     const from = FLOOR.viewId;
     FLOOR.viewId = id;
+    FLOOR.newCount = newCount;
     MSG_ID = id;
     DATA.value = sd;
     renderAll();
     renderFloorNav();
     const live = FLOOR.latestId !== null && id === FLOOR.latestId;
     window.dispatchEvent(new CustomEvent('lm:floor-changed', {
-      detail: { from: from, to: id, latest: FLOOR.latestId, mode: live ? 'live' : 'history' }
+      detail: { from: from, to: id, latest: FLOOR.latestId, mode: live ? 'live' : 'history', newCount: newCount }
     }));
   }
   async function tryGoFloor(id) {
@@ -533,7 +544,9 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
       toast('第 ' + (id + 1) + ' 楼暂无变量快照');
       return false;
     }
-    applyFloor(id, sd);
+    const live = FLOOR.latestId !== null && id === FLOOR.latestId;
+    const newCount = live ? await computeNewCount(id, sd) : 0;
+    applyFloor(id, sd, newCount);
     return true;
   }
   async function stepFloor(dir) {
@@ -648,13 +661,12 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
   function sendAction(text) {
     const t = String(text == null ? '' : text).trim();
     if (!t) return;
-    /* 优先走酒馆真实发送按钮：发送与生成各一次，避免 /send 只发不生成 */
-    if (clickSend(t)) {
+    if (slashSend(t)) {
+      ensureGeneration();
       toast('已发送');
       return;
     }
-    if (slashSend(t)) {
-      ensureGeneration();
+    if (clickSend(t)) {
       toast('已发送');
       return;
     }
@@ -918,6 +930,8 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     const talk = arr(get('谈话', []));
     const inner = $('#feed-inner');
     const html = talk.map(talkHTML).filter(Boolean).join('');
+    inner.dataset.floorId = FLOOR.viewId === null ? '' : String(FLOOR.viewId);
+    inner.dataset.newCount = String(FLOOR.newCount || 0);
     inner.innerHTML = html || `<div class="empty">暂无对话内容。</div>`;
     const feed = $('#feed');
     feed.style.scrollBehavior = 'auto';
@@ -1422,9 +1436,18 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
       data = window.__DEMO_STAT_DATA__ || null;
     }
     DATA.value = data || {};
-    renderAll();
     if (m) {
       refreshFloors();
+      if (FLOOR.latestId !== null && FLOOR.viewId !== FLOOR.latestId) {
+        FLOOR.newCount = 0;
+      } else {
+        FLOOR.newCount = await computeNewCount(FLOOR.viewId, DATA.value);
+      }
+    } else {
+      FLOOR.newCount = talkLen(DATA.value);
+    }
+    renderAll();
+    if (m) {
       if (FLOOR.latestId !== null && FLOOR.viewId !== FLOOR.latestId) {
         setTimeout(function () {
           window.dispatchEvent(new CustomEvent('lm:floor-changed', {
