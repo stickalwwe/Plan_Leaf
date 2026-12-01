@@ -882,3 +882,29 @@ html.lm-fs .settings{max-height:calc(var(--ui-h) - 96px)}
   html.lm-fs .stage{width:calc(100% - 20px)}
 }
 
+/* 手机横屏 / 矮屏：HUD 不再折行，把高度留给对话区 */
+@media (max-height:520px){
+  .hud{padding:8px 12px;gap:8px}
+  .hud-left{flex-wrap:nowrap;border-radius:16px}
+  .hud-cell{padding:7px 11px;gap:7px}
+  .hud-loc{display:none}
+  .hud-clock small,.hud-weather small{display:none}
+  .hud-clock b{font-size:calc(20px * var(--fs,1))}
+  .hud-weather b{font-size:calc(12px * var(--fs,1))}
+  .hud-right{gap:6px}
+  .history-btn{padding:8px 11px;gap:7px;border-radius:14px}
+  .history-btn small{display:none}
+  .history-btn b{font-size:calc(11.5px * var(--fs,1))}
+  .stage{min-height:0}
+  html.lm-fs .stage{height:calc(var(--ui-h) - var(--hud-h,58px) - 76px)}
+  .dock{height:64px}
+  .dock-bar{height:64px;padding:0 14px;gap:10px}
+  .dock-emblem{width:34px;height:34px;border-radius:12px}
+  .dock-emblem svg{width:17px;height:17px}
+  .dock-toggle{padding:7px 11px}
+  .chat-head{padding:10px 14px 9px}
+  .feed{padding:12px 16px 6px}
+  .chat-foot{padding:8px 16px 10px}
+  .toast{bottom:80px}
+}
+
