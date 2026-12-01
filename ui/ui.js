@@ -591,10 +591,7 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
   }
 
   /* ---------------- 直接发送到酒馆 ---------------- */
-  function slashSend(text) {
-    const t = String(text == null ? '' : text).trim();
-    if (!t) return false;
-    const cmd = '/send ' + t.replace(/\|/g, '｜').replace(/[\r\n]+/g, ' ');
+  function runSlash(cmd) {
     try {
       if (window.parent && window.parent !== window && typeof window.parent.triggerSlash === 'function') {
         Promise.resolve(window.parent.triggerSlash(cmd)).catch(() => {});
@@ -618,6 +615,18 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     } catch (e) {}
     return false;
   }
+  function slashSend(text) {
+    const t = String(text == null ? '' : text).trim();
+    if (!t) return false;
+    return runSlash('/send ' + t.replace(/\|/g, '｜').replace(/[\r\n]+/g, ' '));
+  }
+  /* 部分酒馆/插件下 /send 只发消息不触发生成：稍后检查，未生成则补 /trigger */
+  function ensureGeneration() {
+    setTimeout(function () {
+      if (detectGenerating()) return;
+      runSlash('/trigger');
+    }, 600);
+  }
   function clickSend(text) {
     try {
       const w = (window.parent && window.parent !== window) ? window.parent : window;
@@ -638,7 +647,12 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
   function sendAction(text) {
     const t = String(text == null ? '' : text).trim();
     if (!t) return;
-    if (slashSend(t) || clickSend(t)) {
+    if (slashSend(t)) {
+      ensureGeneration();
+      toast('已发送');
+      return;
+    }
+    if (clickSend(t)) {
       toast('已发送');
       return;
     }
