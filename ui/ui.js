@@ -19,6 +19,7 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
   const arr = v => (Array.isArray(v) ? v : []);
 
   const DATA = { value: null };
+  let HIST_CACHE = null;
   const UI = { selectedChar: null, selectedRel: null, tab: 'act' };
 
   const stat = () => DATA.value || {};
@@ -518,11 +519,16 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     return sd && Array.isArray(sd.谈话) ? sd.谈话.length : 0;
   }
   async function computeNewCount(id, sd) {
+    const declared = Number(sd && sd.本轮台词数);
+    if (Number.isFinite(declared) && declared > 0) return Math.min(declared, talkLen(sd));
     const curLen = talkLen(sd);
     const idx = FLOOR.ids.indexOf(id);
-    if (idx <= 0) return curLen;
-    const prevSd = await readFloorStat(FLOOR.ids[idx - 1]);
-    return Math.max(0, curLen - talkLen(prevSd));
+    if (idx > 0) {
+      const prevSd = await readFloorStat(FLOOR.ids[idx - 1]);
+      const delta = curLen - talkLen(prevSd);
+      if (delta > 0) return delta;
+    }
+    return curLen;
   }
   function applyFloor(id, sd, delta) {
     const from = FLOOR.viewId;
@@ -1180,8 +1186,47 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
   }
 
   /* ---------------- 历史 ---------------- */
+  function histSig(e) {
+    e = e || {};
+    return [e['类型'], e['说话人'], e['时间'], e['内容']].join('|');
+  }
+  let histTimer = null;
+  function scheduleHistorySync() {
+    clearTimeout(histTimer);
+    histTimer = setTimeout(syncHistory, 700);
+  }
+  async function syncHistory() {
+    const m = getMvu();
+    if (!m || FLOOR.latestId === null) return;
+    /* 只在浏览最新楼层时回填，避免把历史楼层的台词乱序追加到记录末尾 */
+    if (FLOOR.viewId !== FLOOR.latestId) return;
+    const shown = document.querySelectorAll('#feed-inner > .lm-shown').length;
+    const feed = feedTalk();
+    const n = Math.min(shown, feed.length);
+    if (!n) return;
+    let hist = arr(HIST_CACHE || get('聊天历史', [])).slice();
+    const seen = new Set(hist.map(histSig));
+    let added = false;
+    feed.slice(0, n).forEach(function (e) {
+      const k = histSig(e);
+      if (!seen.has(k)) { hist.push(e); seen.add(k); added = true; }
+    });
+    if (!added) return;
+    hist = hist.slice(-100);
+    HIST_CACHE = hist;
+    try {
+      const raw = (await m.getMvuData({ type: 'message', message_id: FLOOR.latestId })) || {};
+      if (!isObj(raw.stat_data)) raw.stat_data = {};
+      raw.stat_data.聊天历史 = hist;
+      await m.replaceMvuData(raw, { type: 'message', message_id: FLOOR.latestId });
+      if (MSG_ID === FLOOR.latestId && DATA.value) DATA.value.聊天历史 = hist;
+      renderHistory();
+    } catch (e) {}
+  }
+  window.__LM_SYNC_HISTORY__ = scheduleHistorySync;
+
   function renderHistory() {
-    const talkAll = arr(get('谈话', []));
+    const talkAll = HIST_CACHE || arr(get('聊天历史', []));
     const talk = talkAll.slice(-100);
     const list = $('#history-list');
     const histCount = $('#hist-count');
@@ -1452,9 +1497,16 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
       FLOOR.floorTalkCount = delta;
       if (FLOOR.latestId !== null && FLOOR.viewId !== FLOOR.latestId) FLOOR.newCount = 0;
       else FLOOR.newCount = delta;
+      try {
+        const latestSd = FLOOR.latestId !== null ? await readFloorStat(FLOOR.latestId) : DATA.value;
+        HIST_CACHE = arr((latestSd && latestSd.聊天历史) || (DATA.value && DATA.value.聊天历史) || []).slice(-100);
+      } catch (e) {
+        HIST_CACHE = arr((DATA.value && DATA.value.聊天历史) || []).slice(-100);
+      }
     } else {
       FLOOR.floorTalkCount = talkLen(DATA.value);
       FLOOR.newCount = FLOOR.floorTalkCount;
+      HIST_CACHE = arr((DATA.value && DATA.value.聊天历史) || []).slice(-100);
     }
     renderAll();
     if (m) {
