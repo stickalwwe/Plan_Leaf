@@ -274,8 +274,8 @@ img{display:block}
   position:relative;z-index:2;flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;
   padding:12px 26px 16px;border-top:1px solid rgba(150,118,164,.1);
 }
-.counter{font-size:calc(10px * var(--fs,1));letter-spacing:.18em;color:#a395af;font-variant-numeric:tabular-nums}
-.counter b{color:#7b6a8b;font-weight:600}
+.counter{font-size:calc(10px * var(--fs,1));letter-spacing:.18em;color:#5f4b6b;font-variant-numeric:tabular-nums}
+.counter b{color:#37283f;font-weight:700}
 .next-btn{
   display:flex;align-items:center;gap:10px;padding:10px 18px;border-radius:99px;
   background:linear-gradient(120deg,#f7a6c9,#c9a9f7 55%,#9ed2f4);
