@@ -148,6 +148,7 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
 
   /* ---------------- 全屏阅读 ---------------- */
   const FS = { on: false, mode: null, host: null, style: null, savedScroll: 0, ancestors: [], resizeBound: false };
+  let fsHinted = false;
 
   function parentDoc() {
     try {
@@ -297,7 +298,12 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     updateFsButton(true);
     if (native) {
       tryOrientationLock();
-    } else if (FS.mode === 'local') {
+    } else if (FS.mode === 'parent') {
+      if (!fsHinted) {
+        fsHinted = true;
+        toast('已铺满可视区域 · 地址栏需用浏览器全屏');
+      }
+    } else {
       toast('当前环境不支持真正全屏，已铺满界面');
     }
     if (window.innerHeight > window.innerWidth + 40) {
