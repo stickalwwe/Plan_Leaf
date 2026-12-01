@@ -1,0 +1,876 @@
+/* 泪眸湿韶华 · 界面运行时 UI v2.2（2026-12-01）
+   由 泪眸湿韶华_界面预览_MVU.html 拆分，便于在 GitHub/jsDelivr 上单独更新。
+   素材基址常量在 ASSET_BASE。 */
+console.log('[泪眸湿韶华] UI v2.2 已加载');
+
+/* ============================================================
+   泪眸湿韶华 · 界面（MVU Zod 对接版）
+   所有展示内容均来自 stat_data，不内置任何剧情/人物数据。
+   ============================================================ */
+(function () {
+  'use strict';
+
+  /* ---------------- 基础工具 ---------------- */
+  const $ = (sel, root = document) => (root || document).querySelector(sel);
+  const qa = (sel, root = document) => Array.from((root || document).querySelectorAll(sel));
+  const esc = s => String(s === null || s === undefined ? '' : s)
+    .replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+  const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
+  const arr = v => (Array.isArray(v) ? v : []);
+
+  const DATA = { value: null };
+  const UI = { selectedChar: null, selectedRel: null, tab: 'act' };
+
+  const stat = () => DATA.value || {};
+  function get(path, def) {
+    let cur = stat();
+    const parts = String(path).split('.');
+    for (let i = 0; i < parts.length; i++) {
+      if (!isObj(cur)) return def;
+      cur = cur[parts[i]];
+      if (cur === undefined || cur === null) return def;
+    }
+    return cur;
+  }
+  function setPath(root, path, value) {
+    const parts = String(path).split('.');
+    let cur = root;
+    for (let i = 0; i < parts.length - 1; i++) {
+      if (!isObj(cur[parts[i]])) cur[parts[i]] = {};
+      cur = cur[parts[i]];
+    }
+    cur[parts[parts.length - 1]] = value;
+  }
+
+  /* ---------------- 字体 ---------------- */
+  const FONTS = [
+    { id: 'sans', label: '黑体', css: '"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans SC",sans-serif' },
+    { id: 'serif', label: '宋体', css: '"Noto Serif SC","Source Han Serif SC","Songti SC",STSong,SimSun,serif' },
+    { id: 'kai', label: '楷体', css: 'KaiTi,STKaiti,"Kaiti SC","楷体",serif' },
+    { id: 'round', label: '圆体', css: '"Yuanti SC","YouYuan","PingFang SC","Microsoft YaHei",sans-serif' }
+  ];
+  const SIZES = [12, 13, 14, 15, 16, 18, 20];
+
+  /* ---------------- 素材源（本地 / GitHub CDN） ----------------
+     留空 = 用相对路径（本地预览、同目录打开图片时可用）
+     上线时填 CDN 前缀，例如：
+       'https://cdn.jsdelivr.net/gh/你的用户名/leimou-assets@main/'
+       'https://raw.githubusercontent.com/你的用户名/leimou-assets/main/'
+     也可在酒馆里预先定义 window.LEIMOU_ASSET_BASE 覆盖此值 */
+  const ASSET_BASE = 'https://cdn.jsdelivr.net/gh/stickalwwe/Plan_Leaf@main/';
+  function assetUrl(p) {
+    if (!p) return '';
+    if (/^(https?:)?\/\//i.test(p) || p.indexOf('data:') === 0) return p;
+    let rel = String(p);
+    /* 旧存档里存的是 .png，场景图已统一压缩为 .jpg，这里自动兼容 */
+    if (rel.indexOf('场景图/') === 0 && /\.png$/i.test(rel)) rel = rel.replace(/\.png$/i, '.jpg');
+    const base = String(ASSET_BASE || '').replace(/\/+$/, '');
+    if (!base) return rel;
+    return base + '/' + rel.split('/').map(encodeURIComponent).join('/');
+  }
+
+  /* ---------------- MVU 读取（酒馆助手运行时） ---------------- */
+  let MSG_ID = 'latest';
+
+  function getMvu() {
+    try { if (typeof Mvu !== 'undefined' && Mvu && typeof Mvu.getMvuData === 'function') return Mvu; } catch (e) {}
+    try {
+      if (window.parent && window.parent !== window && window.parent.Mvu && typeof window.parent.Mvu.getMvuData === 'function') return window.parent.Mvu;
+    } catch (e) {}
+    return null;
+  }
+  /* 当前楼层 ID：优先用酒馆助手注入的 getCurrentMessageId()，保证读写的是本条消息自己的变量 */
+  function resolveMsgId() {
+    try {
+      if (typeof getCurrentMessageId === 'function') {
+        const id = getCurrentMessageId();
+        if (id !== null && id !== undefined && id !== '') return id;
+      }
+    } catch (e) {}
+    try {
+      const host = window.frameElement && window.frameElement.closest ? window.frameElement.closest('.mes') : null;
+      const mid = host && host.getAttribute('mesid');
+      if (mid !== null && mid !== undefined && mid !== '') return Number(mid);
+    } catch (e) {}
+    try {
+      const p = (window.parent && window.parent !== window) ? window.parent : null;
+      if (p && typeof p.getCurrentMessageId === 'function') {
+        const id = p.getCurrentMessageId();
+        if (id !== null && id !== undefined && id !== '') return id;
+      }
+    } catch (e) {}
+    return 'latest';
+  }
+  async function waitMvu(timeout = 6000) {
+    const begin = Date.now();
+    try {
+      if (typeof waitGlobalInitialized === 'function') {
+        await Promise.race([
+          waitGlobalInitialized('Mvu'),
+          new Promise(r => setTimeout(r, timeout)),
+        ]);
+      }
+    } catch (e) {}
+    while (Date.now() - begin < timeout) {
+      const m = getMvu();
+      if (m) return m;
+      await new Promise(r => setTimeout(r, 100));
+    }
+    return getMvu();
+  }
+  async function readStat() {
+    const m = getMvu();
+    if (!m) return null;
+    for (const id of [MSG_ID, 'latest', -1]) {
+      try {
+        const d = await m.getMvuData({ type: 'message', message_id: id });
+        if (d && isObj(d.stat_data)) return d.stat_data;
+        if (isObj(d) && Object.keys(d).length) return d.stat_data || d;
+      } catch (e) {}
+    }
+    return null;
+  }
+  async function writeStat(mutator) {
+    const m = getMvu();
+    if (!m) return false;
+    try {
+      const raw = (await m.getMvuData({ type: 'message', message_id: MSG_ID })) || {};
+      if (!isObj(raw.stat_data)) raw.stat_data = {};
+      mutator(raw.stat_data);
+      DATA.value = raw.stat_data;
+      await m.replaceMvuData(raw, { type: 'message', message_id: MSG_ID });
+      return true;
+    } catch (e) {
+      console.warn('[泪眸湿韶华] 变量写回失败', e);
+      return false;
+    }
+  }
+
+  /* ---------------- 发送到外部系统 ---------------- */
+  function fillInput(text) {
+    const cmd = '/setinput ' + String(text).replace(/\|/g, '｜');
+    try {
+      if (window.parent && window.parent !== window && typeof window.parent.triggerSlash === 'function') {
+        Promise.resolve(window.parent.triggerSlash(cmd)).catch(() => {});
+        return 'slash';
+      }
+    } catch (e) {}
+    try {
+      if (typeof triggerSlash === 'function') { Promise.resolve(triggerSlash(cmd)).catch(() => {}); return 'slash'; }
+    } catch (e) {}
+    try {
+      if (typeof SillyTavern !== 'undefined' && SillyTavern.getContext) {
+        const c = SillyTavern.getContext();
+        if (c && typeof c.executeSlashCommands === 'function') { c.executeSlashCommands(cmd); return 'slash'; }
+      }
+    } catch (e) {}
+    try {
+      const w = (window.parent && window.parent !== window) ? window.parent : window;
+      const ta = (w.document || document).querySelector('#send_textarea');
+      if (ta) { ta.value = String(text); ta.dispatchEvent(new Event('input', { bubbles: true })); return 'input'; }
+    } catch (e) {}
+    try { if (navigator.clipboard) { navigator.clipboard.writeText(String(text)); return 'clip'; } } catch (e) {}
+    return null;
+  }
+  function sendAction(text) {
+    const r = fillInput(text);
+    if (r === 'slash') toast('已写入输入框：' + text);
+    else if (r === 'input') toast('已写入输入框：' + text);
+    else if (r === 'clip') toast('未连接酒馆，内容已复制');
+    else toast('请手动输入：' + text);
+  }
+
+  let toastTimer = null;
+  function toast(msg) {
+    const el = $('#toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2200);
+  }
+
+  /* ---------------- 头像 ---------------- */
+  function tierValue(key) { return parseInt(String(key).split('-')[0], 10) || 0; }
+  function tierRank(key) {
+    const p = String(key).split('-');
+    const main = parseInt(p[0], 10) || 0;
+    const isVariant = p[1] ? 1 : 0;
+    const sub = parseInt(p[1], 10) || 0;
+    const sub2 = parseInt(p[2], 10) || 0;
+    return main * 10000 + isVariant * 1000 + sub * 10 + sub2;
+  }
+  function tierLabel(key) {
+    const p = String(key).split('-');
+    if (p.length === 1) return p[0];
+    return p[0] + p.slice(1).map(x => (x.charAt(0) === 'b' ? 'ᵇ' : '·' + x)).join('');
+  }
+  function avatarOf(name) {
+    const av = get('人物.' + name + '.头像', {}) || {};
+    const dir = av['目录'] || '';
+    const list = arr(av['列表']).map(String).sort((a, b) => tierRank(a) - tierRank(b));
+    const affinity = Number(get('人物.' + name + '.好感度', 0)) || 0;
+    const unlocked = list.length ? list.filter(k => affinity >= tierValue(k)) : [];
+    let tier = av['档位'] ? String(av['档位']) : '10';
+    if (unlocked.length && !unlocked.includes(tier)) tier = unlocked[0];
+    return {
+      dir, list, unlocked, tier,
+      thumb: dir ? assetUrl('全人物/thumbs/' + dir + '/' + tier + '.jpg') : '',
+      view: dir ? assetUrl('全人物/view/' + dir + '/' + tier + '.jpg') : '',
+      fy: av['焦点'] || '22%'
+    };
+  }
+  function avatarHTML(name, cls) {
+    if (!name) return '';
+    if (!get('人物.' + name)) {
+      const mono = esc(String(name).slice(0, 1));
+      return `<span class="avatar ${cls || ''} mono" style="background:linear-gradient(145deg,#e0cfe6,#c5b3d1)">${mono}</span>`;
+    }
+    const av = avatarOf(name);
+    if (!av.thumb) {
+      return `<span class="avatar ${cls || ''} mono" style="background:linear-gradient(145deg,#e0cfe6,#c5b3d1)">${esc(String(name).slice(0, 1))}</span>`;
+    }
+    return `<span class="avatar ${cls || ''} zoom" style="--fy:${esc(av.fy)}"
+      data-zoom="${esc(av.view)}" data-zoom-name="${esc(name)}" data-zoom-tier="${esc(av.tier)}"
+      role="button" tabindex="0" aria-label="查看 ${esc(name)} 大图">
+      <img src="${esc(av.thumb)}" alt="${esc(name)}" loading="lazy">
+    </span>`;
+  }
+
+  /* ---------------- 抬头 HUD ---------------- */
+  function renderHud() {
+    const w = get('世界', {}) || {};
+    $('#hud-time').textContent = w['时间'] || '--:--';
+    $('#hud-date').textContent = [w['日期'], w['时段']].filter(Boolean).join(' · ') || '—';
+    $('#hud-loc').textContent = w['地点'] || '—';
+    $('#hud-region').textContent = w['区域'] || '—';
+    const weather = [w['天气'], w['气温']].filter(Boolean).join(' · ');
+    $('#hud-weather').textContent = weather || '—';
+    const wind = [w['风力'], w['湿度']].filter(Boolean).join(' / ');
+    $('#hud-wind').textContent = wind || '—';
+
+    $('#chat-title').textContent = get('界面.标题', '—');
+    $('#chat-subtitle').textContent = get('界面.副标题', '—');
+
+    const talk = arr(get('谈话', []));
+    const last = talk[talk.length - 1] || {};
+    $('#now-speaker').textContent = w['当前发言人'] || last['说话人'] || '—';
+    $('#now-time').textContent = w['时间'] || last['时间'] || '--:--';
+
+    const drawerSub = $('#drawer-sub');
+    if (drawerSub) drawerSub.textContent = 'CHAT LOG · ' + [w['日期'], w['时段'], w['地点']].filter(Boolean).join(' · ');
+  }
+
+  function renderBackground() {
+    const img = $('#bg-img');
+    const raw = get('界面.背景图', '');
+    const src = assetUrl(raw);
+    if (src) {
+      if (img.getAttribute('src') !== src) img.src = src;
+      img.style.display = '';
+    } else {
+      img.removeAttribute('src');
+      img.style.display = 'none';
+    }
+    const thumb = $('#set-bg-thumb');
+    const nameEl = $('#set-bg-name');
+    if (thumb) {
+      if (src) { thumb.src = src; thumb.style.display = ''; } else { thumb.style.display = 'none'; }
+    }
+    if (nameEl) nameEl.textContent = raw || '未设置';
+  }
+
+  /* ---------------- 设置 ---------------- */
+  function currentFont() {
+    const id = get('界面.设置.字体', 'sans');
+    return FONTS.find(f => f.id === id) || FONTS[0];
+  }
+  function currentSize() {
+    const n = Number(get('界面.设置.字号', 14));
+    return Number.isFinite(n) ? Math.min(24, Math.max(10, Math.round(n))) : 14;
+  }
+  function applySettings() {
+    document.documentElement.style.setProperty('--font-ui', currentFont().css);
+    document.documentElement.style.setProperty('--fs', String(currentSize() / 14));
+    qa('#font-seg .seg-item').forEach(b => b.classList.toggle('on', b.dataset.font === currentFont().id));
+    qa('#size-seg .seg-item').forEach(b => b.classList.toggle('on', Number(b.dataset.size) === currentSize()));
+    const now = $('#size-now');
+    if (now) now.textContent = currentSize() + ' px';
+  }
+  function renderSettings() {
+    const fs = $('#font-seg');
+    if (fs && !fs.children.length) {
+      fs.innerHTML = FONTS.map(f => `<button class="seg-item" type="button" data-font="${f.id}" style="font-family:${f.css}">${f.label}</button>`).join('');
+      fs.addEventListener('click', e => {
+        const b = e.target.closest('[data-font]');
+        if (!b) return;
+        applySetting('界面.设置.字体', b.dataset.font);
+      });
+    }
+    const ss = $('#size-seg');
+    if (ss && !ss.children.length) {
+      ss.innerHTML = SIZES.map(n => `<button class="seg-item" type="button" data-size="${n}">${n}</button>`).join('');
+      ss.addEventListener('click', e => {
+        const b = e.target.closest('[data-size]');
+        if (!b) return;
+        applySetting('界面.设置.字号', Number(b.dataset.size));
+      });
+    }
+    applySettings();
+  }
+  async function applySetting(path, value) {
+    setPath(stat(), path, value);
+    applySettings();
+    const ok = await writeStat(sd => setPath(sd, path, value));
+    renderSettings();
+    if (ok) toast('设置已写入变量');
+  }
+
+  /* ---------------- 对话流 ---------------- */
+  function speakerAttire(speaker) {
+    const char = get('人物.' + speaker);
+    if (char) return char['发饰服饰'] || '';
+    if (speaker === get('主角.称呼', '你')) return get('主角.服饰', '');
+    return '';
+  }
+  function talkHTML(seg) {
+    const type = seg['类型'] || '旁白';
+    if (type === '弹幕') {
+      const dm = seg['弹幕'] || {};
+      const items = arr(dm['内容']);
+      if (!items.length) return '';
+      const rows = [[], [], []];
+      items.forEach((text, i) => rows[i % 3].push({ text: String(text), i }));
+      const speeds = [26, 33, 29];
+      const delays = [-4, -12, -8];
+      const rowsHTML = rows.map((row, r) => {
+        const span = row.map(({ text, i }) => {
+          const cut = text.indexOf('：');
+          const name = cut >= 0 ? text.slice(0, cut) : '';
+          const body = cut >= 0 ? text.slice(cut + 1) : text;
+          const gap = 8 + ((i * 37) % 26);
+          return `<span class="dm" style="--gap:${gap}px">${name ? `<b>${esc(name)}</b>` : ''}${esc(body)}</span>`;
+        }).join('');
+        return `<div class="dm-row"><div class="dm-track" style="--dur:${speeds[r]}s;--delay:${delays[r]}s">${span}${span}</div></div>`;
+      }).join('');
+      return `<div class="dm-stage">
+        <div class="dm-head">
+          <span class="dm-live"><i></i>LIVE</span>
+          <span class="dm-title">${esc(dm['标题'] || '直播中')}</span>
+          <span class="dm-view">${esc(dm['在线人数'] || '')}</span>
+        </div>
+        <div class="dm-screen">${rowsHTML}</div>
+        <div class="dm-foot"><span>弹幕 · 实时滚动</span><span>${esc(seg['时间'] || '')}</span></div>
+      </div>`;
+    }
+    if (type === '旁白') {
+      return `<div class="narration">
+        <div class="narr-orn"><i></i><span>旁白</span><i></i></div>
+        <p>${esc(seg['内容'] || '')}</p>
+      </div>`;
+    }
+    const speaker = seg['说话人'] || '';
+    const isMe = speaker === get('主角.称呼', '你');
+    const attire = speakerAttire(speaker);
+    const role = speaker + (attire ? '·' + attire : '');
+    const dir = [seg['时间'], seg['情绪'], seg['动作']].filter(Boolean).join(' · ');
+    return `<div class="msg ${isMe ? 'me' : 'left'}">
+      ${isMe ? '<span class="avatar you">你</span>' : avatarHTML(speaker)}
+      <div class="msg-body">
+        <div class="bubble">
+          <p><span class="speaker-tag">（${esc(role)}）</span>${esc(seg['内容'] || '')}</p>
+          ${dir ? `<div class="direction">[${esc(dir)}]</div>` : ''}
+        </div>
+      </div>
+    </div>`;
+  }
+  function renderFeed() {
+    const talk = arr(get('谈话', []));
+    const inner = $('#feed-inner');
+    const html = talk.map(talkHTML).filter(Boolean).join('');
+    inner.innerHTML = html || `<div class="empty">暂无对话内容。</div>`;
+    const feed = $('#feed');
+    feed.style.scrollBehavior = 'auto';
+    feed.scrollTop = feed.scrollHeight;
+  }
+
+  function renderCounter() {
+    const talk = arr(get('谈话', []));
+    const present = arr(get('在场人物', []));
+    $('#counter').innerHTML = `<b>${talk.length}</b> 条对话 · <b>${present.length}</b> 人在场`;
+  }
+
+  /* ---------------- 底部坞 ---------------- */
+  function presentNames() {
+    const names = arr(get('在场人物', []));
+    return names.filter(n => get('人物.' + n) || get('次要人物.' + n));
+  }
+  function mainPresent() { return presentNames().filter(n => get('人物.' + n)); }
+  function minorPresent() { return presentNames().filter(n => !get('人物.' + n) && get('次要人物.' + n)); }
+
+  function renderDockBar() {
+    const mains = mainPresent();
+    const minors = minorPresent();
+    $('#dock-sub').textContent = `${mains.length} 位主要人物 · ${minors.length} 位次要人物`;
+    $('#mini-stack').innerHTML = mains.map(n => avatarHTML(n, 'mini')).join('') ||
+      '<span class="mini-none">无人在场</span>';
+  }
+
+  function renderPresentList() {
+    const mains = mainPresent();
+    const minors = minorPresent();
+    if (!UI.selectedChar || !presentNames().includes(UI.selectedChar)) {
+      UI.selectedChar = mains[0] || minors[0] || null;
+    }
+    const mainHTML = mains.map(n => {
+      const c = get('人物.' + n, {});
+      const affinity = Number(c['好感度']) || 0;
+      return `<button class="char-item ${UI.selectedChar === n ? 'active' : ''}" type="button" data-char="${esc(n)}">
+        ${avatarHTML(n, 'sm')}
+        <span class="ci-main">
+          <span class="ci-top"><b>${esc(n)}</b><em>${affinity}</em></span>
+          <small>${esc(c['关系阶段'] || '')}</small>
+          <span class="mini-bar"><i style="width:${affinity}%"></i></span>
+        </span>
+      </button>`;
+    }).join('');
+
+    const minorHTML = minors.map(n => {
+      const m = get('次要人物.' + n, {});
+      return `<button class="char-item minor ${UI.selectedChar === n ? 'active' : ''}" type="button" data-char="${esc(n)}">
+        ${avatarHTML(n, 'sm')}
+        <span class="ci-main">
+          <span class="ci-top"><b>${esc(n)}</b><em>${esc(m['标签'] || '')}</em></span>
+          <small>${esc(m['身份'] || '')}</small>
+        </span>
+      </button>`;
+    }).join('');
+
+    $('#present-list').innerHTML = (mains.length || minors.length)
+      ? `${mains.length ? `<div class="list-label">主要人物 · ${mains.length}</div>${mainHTML}` : ''}
+         ${minors.length ? `<div class="list-label" style="margin-top:9px">次要人物 · ${minors.length}</div>${minorHTML}` : ''}`
+      : '<div class="empty">当前没有在场人物。<br>请等待变量 在场人物 更新。</div>';
+
+    qa('#present-list .char-item').forEach(btn => {
+      btn.addEventListener('click', () => {
+        UI.selectedChar = btn.dataset.char;
+        qa('#present-list .char-item').forEach(b => b.classList.toggle('active', b === btn));
+        renderPresentDetail();
+      });
+    });
+    renderPresentDetail();
+  }
+
+  function renderPresentDetail() {
+    const name = UI.selectedChar;
+    const box = $('#present-detail');
+    if (!name) { box.innerHTML = ''; return; }
+    const c = get('人物.' + name);
+    if (!c) {
+      const m = get('次要人物.' + name, {});
+      box.innerHTML = `<div class="detail-card">
+        <div class="detail-top">
+          ${avatarHTML(name, 'lg')}
+          <div class="dt-id">
+            <h4>${esc(name)}<em>MINOR CHARACTER</em></h4>
+            <p>${esc(m['身份'] || '')}</p>
+            <div class="dt-tags"><span class="gray">${esc(m['标签'] || '次要人物')}</span><span class="gray">次要人物 · 无头像</span></div>
+          </div>
+        </div>
+        <div class="profile-list">
+          <div class="profile-row"><b><i class="fa-solid fa-location-dot" aria-hidden="true"></i>位置</b><span class="pv">${esc(m['位置'] || '—')}</span></div>
+          <div class="profile-row"><b><i class="fa-regular fa-note-sticky" aria-hidden="true"></i>备注</b><span class="pv">${esc(m['备注'] || '—')}</span></div>
+        </div>
+      </div>`;
+      return;
+    }
+
+    const affinity = Number(c['好感度']) || 0;
+    const av = avatarOf(name);
+    const chips = av.list.map(k => {
+      const open = affinity >= tierValue(k);
+      const on = k === av.tier;
+      return `<button class="tier-chip${on ? ' on' : ''}" type="button" data-tier="${esc(k)}" ${open ? '' : 'disabled'}
+        title="${open ? '好感度 ' + esc(k) + ' · 已解锁' : '好感度 ' + esc(k) + ' 解锁'}">${esc(tierLabel(k))}${open ? '' : '<i class="fa-solid fa-lock" aria-hidden="true"></i>'}</button>`;
+    }).join('');
+
+    box.innerHTML = `<div class="detail-card">
+      <div class="detail-top">
+        ${avatarHTML(name, 'lg')}
+        <div class="dt-id">
+          <h4>${esc(name)}<em>${esc(c['英文名'] || '')}</em></h4>
+          <p>${esc(c['身份'] || '')}</p>
+          <div class="dt-tags"><span>${esc(c['标签'] || '主要人物')}</span><span class="gray">${esc(c['阵营'] || '')}</span></div>
+        </div>
+        <div class="aff-ring" style="--v:${affinity}"><b>${affinity}</b><span>好感度</span></div>
+      </div>
+      ${av.list.length ? `<div class="tier-strip">
+        <span class="tl"><i class="fa-regular fa-images" aria-hidden="true"></i>头像</span>
+        ${chips}
+        <span class="tier-note">已解锁 ${av.unlocked.length} / ${av.list.length} 张 · 好感度每提升 10 点解锁下一张</span>
+      </div>` : ''}
+      ${c['语录'] ? `<p class="detail-quote">“${esc(c['语录'])}”</p>` : ''}
+      <div class="profile-list">
+        <div class="profile-row"><b><i class="fa-regular fa-face-smile" aria-hidden="true"></i>外貌</b><span class="pv">${esc(c['外貌'] || '—')}</span></div>
+        <div class="profile-row"><b><i class="fa-solid fa-shirt" aria-hidden="true"></i>服饰</b><span class="pv">${esc(c['服饰'] || '—')}</span></div>
+        <div class="profile-row"><b><i class="fa-solid fa-socks" aria-hidden="true"></i>鞋袜</b><span class="pv">${esc(c['鞋袜'] || '—')}</span></div>
+        <div class="profile-row"><b><i class="fa-solid fa-person-dress" aria-hidden="true"></i>姿势</b><span class="pv">${esc(c['姿势'] || '—')}</span></div>
+        <div class="profile-row"><b><i class="fa-regular fa-comment-dots" aria-hidden="true"></i>好感度评价</b><span class="pv">${esc(c['好感度评价'] || '—')}</span></div>
+        <div class="profile-row"><b><i class="fa-solid fa-heart" aria-hidden="true"></i>好感度阶段</b><span class="pv"><span class="stage-pill">${esc(c['关系阶段'] || '—')}</span></span></div>
+      </div>
+    </div>`;
+
+    qa('#present-detail .tier-chip').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const key = btn.dataset.tier;
+        setPath(stat(), '人物.' + name + '.头像.档位', key);
+        renderPresentList();
+        renderDockBar();
+        const ok = await writeStat(sd => setPath(sd, '人物.' + name + '.头像.档位', key));
+        if (ok) toast('头像已切换并写入变量');
+      });
+    });
+  }
+
+  /* ---------------- 人际关系 ---------------- */
+  function relationNames() {
+    return Object.keys(get('人际关系', {}) || {}).filter(n => get('人物.' + n) || get('次要人物.' + n));
+  }
+  function renderRelations() {
+    const names = relationNames();
+    const list = $('#relation-list');
+    if (!names.length) {
+      list.innerHTML = '';
+      $('#relation-detail').innerHTML = '<div class="detail-card"><div class="empty">暂无关系记录。<br>请等待变量 人际关系 更新。</div></div>';
+      return;
+    }
+    if (!UI.selectedRel || !names.includes(UI.selectedRel)) UI.selectedRel = names[0];
+    list.innerHTML = names.map(n => {
+      const c = get('人物.' + n, {});
+      const affinity = Number(c['好感度']) || 0;
+      return `<button class="rel-item ${UI.selectedRel === n ? 'active' : ''}" type="button" data-rel="${esc(n)}">
+        ${avatarHTML(n, 'sm')}
+        <span class="ci-main">
+          <span class="ci-top"><b>${esc(n)}</b><em>${affinity}</em></span>
+          <span class="stage-pill">${esc(c['关系阶段'] || '')}</span>
+          <span class="mini-bar" style="margin-top:6px"><i style="width:${affinity}%"></i></span>
+        </span>
+      </button>`;
+    }).join('');
+    qa('#relation-list .rel-item').forEach(btn => {
+      btn.addEventListener('click', () => {
+        UI.selectedRel = btn.dataset.rel;
+        qa('#relation-list .rel-item').forEach(b => b.classList.toggle('active', b === btn));
+        renderRelationDetail();
+      });
+    });
+    renderRelationDetail();
+  }
+  function renderRelationDetail() {
+    const name = UI.selectedRel;
+    if (!name) return;
+    const c = get('人物.' + name, {});
+    const rel = get('人际关系.' + name, {}) || {};
+    const affinity = Number(c['好感度']) || 0;
+    const items = arr(rel['变化记录']).map(item => {
+      const v = Number(item['变化']) || 0;
+      return `<div class="tl-item">
+        <div class="tl-top"><b>${esc(item['时间'] || '')}</b><em class="${v >= 0 ? '' : 'down'}">${v >= 0 ? '+' : ''}${v}</em></div>
+        <p>${esc(item['描述'] || '')}</p>
+      </div>`;
+    }).join('');
+    $('#relation-detail').innerHTML = `<div class="detail-card">
+      <div class="rel-detail-top">
+        ${avatarHTML(name, 'lg')}
+        <div class="rel-name">
+          <h4>${esc(name)}<em style="font-style:normal;font-size:8.5px;letter-spacing:.2em;color:#ad9cb7;font-family:var(--font-ui);font-weight:400;margin-left:7px">${esc(c['英文名'] || '')}</em></h4>
+          <p>${esc(c['身份'] || '')}</p>
+          <span class="stage-pill" style="margin-top:7px">${esc(c['关系阶段'] || '—')}</span>
+        </div>
+        <div class="big-aff"><b>${affinity}</b><span>好感度</span></div>
+      </div>
+      <div class="aff-track"><i style="width:${affinity}%"></i></div>
+      <div class="aff-scale"><span>疏离</span><span>初识</span><span>熟识</span><span>亲近</span><span>心动</span></div>
+      <p class="rel-eval">${esc(c['好感度评价'] || '—')}</p>
+      ${items ? `<div class="timeline">${items}</div>` : '<div class="empty">暂无关系变化记录。</div>'}
+    </div>`;
+  }
+
+  /* ---------------- 选项建议 ---------------- */
+  function renderOptions() {
+    const opts = arr(get('行动建议', []));
+    const grid = $('#opt-grid');
+    if (!opts.length) {
+      grid.innerHTML = '<div class="empty">本轮暂无行动建议。<br>请等待变量 行动建议 更新。</div>';
+      return;
+    }
+    grid.innerHTML = opts.map((o, i) => `
+      <button class="opt" type="button" data-opt="${i}">
+        <span class="opt-idx">${String(i + 1).padStart(2, '0')}</span>
+        <span class="opt-body">
+          <b>${esc(o['内容'] || '')}</b>
+          <span class="opt-tags">
+            ${o['对象'] ? `<span class="tone">${esc(o['对象'])}</span>` : ''}
+            ${o['方向'] ? `<span class="dir">选项方向 · ${esc(o['方向'])}</span>` : ''}
+          </span>
+        </span>
+        <svg class="opt-arrow" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h13M13 6l6 6-6 6"/></svg>
+      </button>
+    `).join('');
+
+    qa('#opt-grid .opt').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const o = opts[Number(btn.dataset.opt)];
+        closeDock();
+        sendAction(o['内容'] || '');
+      });
+    });
+  }
+
+  /* ---------------- 历史 ---------------- */
+  function renderHistory() {
+    const talk = arr(get('谈话', []));
+    const list = $('#history-list');
+    $('#hist-count').textContent = String(talk.length);
+    if (!talk.length) {
+      list.innerHTML = '<div class="empty">还没有记录。</div>';
+      return;
+    }
+    const w = get('世界', {}) || {};
+    list.innerHTML = `<div class="hist-day">${esc([w['日期'], w['时段']].filter(Boolean).join(' · ') || '当前场景')}</div>` +
+      talk.map(seg => {
+        const type = seg['类型'] || '旁白';
+        if (type === '弹幕') {
+          const dm = seg['弹幕'] || {};
+          const snippets = arr(dm['内容']).slice(0, 6).map(item => {
+            const t = String(item);
+            const cut = t.indexOf('：');
+            return '「' + esc(cut >= 0 ? t.slice(cut + 1) : t) + '」';
+          }).join(' ');
+          return `<div class="hist-item danmaku"><div class="hi-body">
+            <div class="hi-top"><b>弹幕 · ${esc(dm['标题'] || '')}</b><span>${esc(seg['时间'] || '')}</span></div>
+            <p class="hi-dm">${snippets} …</p>
+          </div></div>`;
+        }
+        if (type === '旁白') {
+          return `<div class="hist-item narr"><div class="hi-body">
+            <div class="hi-top"><b>旁白</b><span>${esc(seg['时间'] || '')}</span></div>
+            <p>${esc(seg['内容'] || '')}</p>
+          </div></div>`;
+        }
+        const speaker = seg['说话人'] || '';
+        const isMe = speaker === get('主角.称呼', '你');
+        const attire = speakerAttire(speaker);
+        const dir = [seg['时间'], seg['情绪'], seg['动作']].filter(Boolean).join(' · ');
+        return `<div class="hist-item ${isMe ? 'me' : ''}"><div class="hi-body">
+          <div class="hi-top"><b>（${esc(speaker)}${attire ? '·' + esc(attire) : ''}）</b></div>
+          <p>${esc(seg['内容'] || '')}</p>
+          ${dir ? `<p class="hi-dir">[${esc(dir)}]</p>` : ''}
+        </div></div>`;
+      }).join('');
+  }
+
+  /* ---------------- 渲染总入口 ---------------- */
+  function syncHudHeight() {
+    const hud = $('.hud');
+    if (!hud) return;
+    document.documentElement.style.setProperty('--hud-h', Math.round(hud.getBoundingClientRect().height) + 'px');
+  }
+
+  function renderAll() {
+    syncHudHeight();
+    renderSettings();
+    renderBackground();
+    renderHud();
+    renderFeed();
+    renderCounter();
+    renderDockBar();
+    renderPresentList();
+    renderRelations();
+    renderOptions();
+    renderHistory();
+  }
+
+  /* ---------------- 交互 ---------------- */
+  function openDock() {
+    $('#dock').classList.add('open');
+    $('#dock-mask').classList.add('show');
+    $('#dock-toggle').setAttribute('aria-expanded', 'true');
+    $('#dock-toggle-label').textContent = '收起';
+    $('#dock-hint-title').textContent = '点击向下收起';
+  }
+  function closeDock() {
+    $('#dock').classList.remove('open');
+    $('#dock-mask').classList.remove('show');
+    $('#dock-toggle').setAttribute('aria-expanded', 'false');
+    $('#dock-toggle-label').textContent = '展开';
+    $('#dock-hint-title').textContent = '点击向上展开';
+  }
+  function setTab(name) {
+    UI.tab = name;
+    qa('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+    qa('.pane').forEach(p => p.classList.toggle('active', p.dataset.pane === name));
+  }
+  function openDrawer() { renderHistory(); $('#drawer').classList.add('open'); $('#drawer-mask').classList.add('show'); }
+  function closeDrawer() { $('#drawer').classList.remove('open'); $('#drawer-mask').classList.remove('show'); }
+  function openSettings() { renderSettings(); renderBackground(); $('#settings').classList.add('open'); $('#settings-mask').classList.add('show'); }
+  function closeSettings() { $('#settings').classList.remove('open'); $('#settings-mask').classList.remove('show'); }
+  function openLightbox(src, name, tier) {
+    if (!src) return;
+    $('#lb-img').src = src;
+    $('#lb-img').alt = (name || '') + ' 头像';
+    $('#lb-name').textContent = name || '';
+    $('#lb-tier').textContent = tier ? '好感度 ' + tier : '';
+    $('#lightbox').classList.add('show');
+  }
+  function closeLightbox() { $('#lightbox').classList.remove('show'); }
+
+  function bind() {
+    // 花瓣
+    const petals = $('#petals');
+    for (let i = 0; i < 15; i++) {
+      const p = document.createElement('i');
+      p.className = 'petal';
+      const size = 7 + Math.random() * 8;
+      p.style.width = size + 'px';
+      p.style.height = (size * 0.82) + 'px';
+      p.style.left = (Math.random() * 100) + '%';
+      p.style.animationDuration = (12 + Math.random() * 12) + 's';
+      p.style.animationDelay = (-Math.random() * 22) + 's';
+      p.style.opacity = (0.3 + Math.random() * 0.45).toFixed(2);
+      petals.appendChild(p);
+    }
+
+    $('#dock-bar').addEventListener('click', () => {
+      $('#dock').classList.contains('open') ? closeDock() : openDock();
+    });
+    $('#dock-toggle').addEventListener('click', e => {
+      e.stopPropagation();
+      $('#dock').classList.contains('open') ? closeDock() : openDock();
+    });
+    $('#dock-mask').addEventListener('click', closeDock);
+    qa('.tab').forEach(tab => tab.addEventListener('click', () => setTab(tab.dataset.tab)));
+
+    $('#history-open').addEventListener('click', openDrawer);
+    $('#history-close').addEventListener('click', closeDrawer);
+    $('#drawer-mask').addEventListener('click', closeDrawer);
+
+    $('#settings-open').addEventListener('click', openSettings);
+    $('#settings-close').addEventListener('click', closeSettings);
+    $('#settings-mask').addEventListener('click', closeSettings);
+
+    const input = $('#custom-input');
+    const send = () => {
+      const v = input.value.trim();
+      if (!v) return;
+      input.value = '';
+      closeDock();
+      sendAction(v);
+    };
+    $('#custom-send').addEventListener('click', send);
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+
+    $('#next-btn').addEventListener('click', () => sendAction('继续'));
+
+    document.addEventListener('click', e => {
+      const z = e.target.closest('[data-zoom]');
+      if (!z) return;
+      e.preventDefault();
+      e.stopPropagation();
+      openLightbox(z.dataset.zoom, z.dataset.zoomName, z.dataset.zoomTier);
+    }, true);
+
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { closeDock(); closeDrawer(); closeSettings(); closeLightbox(); }
+      const z = e.target.closest && e.target.closest('[data-zoom]');
+      if (z && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        openLightbox(z.dataset.zoom, z.dataset.zoomName, z.dataset.zoomTier);
+      }
+    });
+
+    $('#lb-close').addEventListener('click', closeLightbox);
+    $('#lightbox').addEventListener('click', e => { if (e.target.id === 'lightbox') closeLightbox(); });
+  }
+
+  /* ---------------- 启动 ---------------- */
+  function sameData(a, b) {
+    try { return JSON.stringify(a) === JSON.stringify(b); } catch (e) { return false; }
+  }
+  function applyStat(sd) {
+    if (!isObj(sd)) return;
+    if (sameData(DATA.value, sd)) return;
+    DATA.value = sd;
+    renderAll();
+  }
+  async function refresh() {
+    const sd = await readStat();
+    if (sd) applyStat(sd);
+  }
+  /* 订阅酒馆助手事件；拿不到事件时退回低频轮询，保证 AI 更新变量后界面能刷新 */
+  function watchUpdates() {
+    const names = [];
+    const push = n => { if (n && names.indexOf(n) < 0) names.push(n); };
+    try {
+      const m = getMvu();
+      if (m && m.events) {
+        push(m.events.VARIABLE_INITIALIZED);
+        push(m.events.VARIABLE_UPDATE_ENDED);
+      }
+    } catch (e) {}
+    try {
+      if (typeof tavern_events !== 'undefined' && tavern_events) {
+        push(tavern_events.MESSAGE_UPDATED);
+        push(tavern_events.MESSAGE_RENDERED);
+        push(tavern_events.MESSAGE_SWIPED);
+        push(tavern_events.MESSAGE_RECEIVED);
+      }
+    } catch (e) {}
+    names.forEach(name => {
+      try {
+        if (typeof eventOn === 'function') eventOn(name, refresh);
+        else if (window.parent && typeof window.parent.eventOn === 'function') window.parent.eventOn(name, refresh);
+      } catch (e) {}
+    });
+    const timer = setInterval(() => {
+      if (document.visibilityState === 'visible') refresh();
+    }, 4000);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') refresh();
+    });
+    window.addEventListener('beforeunload', () => clearInterval(timer));
+    window.__LEIMOU_REFRESH = refresh;
+  }
+
+  async function boot() {
+    bind();
+    syncHudHeight();
+    window.addEventListener('resize', syncHudHeight);
+    window.addEventListener('orientationchange', syncHudHeight);
+    MSG_ID = resolveMsgId();
+    const m = await waitMvu();
+    let data = null;
+    if (m) {
+      data = await readStat();
+    } else if (new URLSearchParams(location.search).get('demo') === '1') {
+      await new Promise(res => {
+        const s = document.createElement('script');
+        s.src = '预览数据.js';
+        s.onload = res;
+        s.onerror = res;
+        document.head.appendChild(s);
+      });
+      data = window.__DEMO_STAT_DATA__ || null;
+    }
+    DATA.value = data || {};
+    renderAll();
+    if (m) {
+      watchUpdates();
+    } else {
+      const tip = data ? '演示模式（未连接酒馆）' : '未检测到 MVU 变量，界面为空白状态';
+      toast(tip);
+    }
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();
