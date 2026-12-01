@@ -288,6 +288,10 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     const n = Number(get('界面.设置.字号', 14));
     return Number.isFinite(n) ? Math.min(24, Math.max(10, Math.round(n))) : 14;
   }
+  function currentSfx() {
+    const v = get('界面.设置.音效', true);
+    return v !== false && v !== 'false' && v !== 0;
+  }
   function applySettings() {
     document.documentElement.style.setProperty('--font-ui', currentFont().css);
     document.documentElement.style.setProperty('--fs', String(currentSize() / 14));
@@ -295,6 +299,9 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     qa('#size-seg .seg-item').forEach(b => b.classList.toggle('on', Number(b.dataset.size) === currentSize()));
     const now = $('#size-now');
     if (now) now.textContent = currentSize() + ' px';
+    const sfxOn = currentSfx();
+    window.__LM_SFX_ON = sfxOn;
+    qa('#sfx-seg .seg-item').forEach(b => b.classList.toggle('on', (b.dataset.sfx === '1') === sfxOn));
   }
   function renderSettings() {
     const fs = $('#font-seg');
@@ -313,6 +320,15 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
         const b = e.target.closest('[data-size]');
         if (!b) return;
         applySetting('界面.设置.字号', Number(b.dataset.size));
+      });
+    }
+    const xs = $('#sfx-seg');
+    if (xs && !xs.children.length) {
+      xs.innerHTML = `<button class="seg-item" type="button" data-sfx="1">开启</button><button class="seg-item" type="button" data-sfx="0">关闭</button>`;
+      xs.addEventListener('click', e => {
+        const b = e.target.closest('[data-sfx]');
+        if (!b) return;
+        applySetting('界面.设置.音效', b.dataset.sfx === '1');
       });
     }
     applySettings();
