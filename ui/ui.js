@@ -266,6 +266,8 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     if (!b) return;
     const label = $('#fs-label');
     if (label) label.textContent = on ? '退出' : '全屏';
+    const small = b.querySelector('small');
+    if (small) small.textContent = on ? 'EXIT' : 'FULLSCREEN';
     b.setAttribute('aria-label', on ? '退出全屏' : '全屏阅读');
     b.classList.toggle('on', on);
   }
@@ -326,10 +328,13 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
   });
   window.addEventListener('pagehide', function () {
     if (FS.on && FS.mode === 'parent') exitParentFs();
+    try {
+      if (window.screen && screen.orientation && typeof screen.orientation.unlock === 'function') screen.orientation.unlock();
+    } catch (e) {}
   });
 
   /* ---------------- 楼层切换 ---------------- */
-  const FLOOR = { ownId: null, viewId: null, ids: [], latestId: null, generating: false, busy: false, cache: {}, pollTimer: null };
+  const FLOOR = { ownId: null, viewId: null, ids: [], latestId: null, generating: false, busy: false, pollTimer: null };
   const GEN = { generating: false };
 
   function getParentContext() {
@@ -508,9 +513,9 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
         if (typeof tavern_events !== 'undefined' && tavern_events) {
           if (name === tavern_events.GENERATION_STARTED) GEN.generating = true;
           else if (name === tavern_events.GENERATION_ENDED) GEN.generating = false;
+          else if (name === tavern_events.CHAT_CHANGED && FS.on) exitFs();
         }
       } catch (e) {}
-      FLOOR.cache = {};
       setTimeout(refreshFloors, 350);
     };
     names.forEach(function (name) {
