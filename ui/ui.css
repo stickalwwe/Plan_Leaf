@@ -883,6 +883,7 @@ html.lm-fs .settings{max-height:calc(var(--ui-h) - 96px)}
 }
 
 /* 手机横屏 / 矮屏：HUD 不再折行，把高度留给对话区 */
+.dock-fab{display:none}
 @media (max-height:520px){
   .hud{padding:8px 12px;gap:8px}
   .hud-left{flex-wrap:nowrap;border-radius:16px}
@@ -896,12 +897,31 @@ html.lm-fs .settings{max-height:calc(var(--ui-h) - 96px)}
   .history-btn small{display:none}
   .history-btn b{font-size:calc(11.5px * var(--fs,1))}
   .stage{min-height:0}
-  html.lm-fs .stage{height:calc(var(--ui-h) - var(--hud-h,58px) - 76px)}
+  html.lm-fs .stage{height:calc(var(--ui-h) - var(--hud-h,58px) - 12px)}
   .dock{height:64px}
   .dock-bar{height:64px;padding:0 14px;gap:10px}
   .dock-emblem{width:34px;height:34px;border-radius:12px}
   .dock-emblem svg{width:17px;height:17px}
   .dock-toggle{padding:7px 11px}
+  /* 全屏横屏：底部坞默认收起，只留悬浮按钮 */
+  html.lm-fs .dock{
+    transform:translate(-50%,110%);pointer-events:none;
+    transition:transform .35s cubic-bezier(.22,1,.36,1),height .5s cubic-bezier(.22,1,.36,1);
+  }
+  html.lm-fs .dock.open{transform:translate(-50%,0);pointer-events:auto;height:calc(var(--ui-h) - 74px)}
+  html.lm-fs .dock-fab{
+    display:flex;position:absolute;right:14px;bottom:74px;z-index:75;
+    width:42px;height:42px;padding:0;border-radius:50%;align-items:center;justify-content:center;
+    background:linear-gradient(140deg,#f79dc3,#c0a2f2 58%,#96cdf2);color:#fff;
+    box-shadow:0 8px 22px rgba(190,120,180,.4),inset 0 1px 0 rgba(255,255,255,.55);
+  }
+  html.lm-fs .dock-fab svg{width:19px;height:19px}
+  html.lm-fs .dock-fab .dock-fab-count{
+    position:absolute;top:-3px;right:-3px;min-width:16px;height:16px;padding:0 4px;border-radius:99px;
+    background:#e8609b;color:#fff;font-size:9px;line-height:16px;text-align:center;
+    box-shadow:0 2px 6px rgba(200,60,120,.4);
+  }
+  html.lm-fs body.dock-open .dock-fab{display:none}
   .chat-head{padding:10px 14px 9px}
   .feed{padding:12px 16px 6px}
   .chat-foot{padding:8px 16px 10px}

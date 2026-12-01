@@ -49,7 +49,7 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     { id: 'kai', label: '楷体', css: 'KaiTi,STKaiti,"Kaiti SC","楷体",serif' },
     { id: 'round', label: '圆体', css: '"Yuanti SC","YouYuan","PingFang SC","Microsoft YaHei",sans-serif' }
   ];
-  const SIZES = [12, 13, 14, 15, 16, 18, 20];
+  const SIZES = [9, 10, 11, 12, 13, 14, 15, 16, 18, 20, 22, 24];
 
   /* ---------------- 素材源（本地 / GitHub CDN） ----------------
      留空 = 用相对路径（本地预览、同目录打开图片时可用）
@@ -338,6 +338,7 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     if (FS.mode === 'parent') enterParentFs(fe, pdoc);
     document.documentElement.classList.add('lm-fs');
     document.body.classList.add('lm-fs');
+    closeDock();
     bindFsResize(true);
     syncFsSize();
     updateFsButton(true);
@@ -369,6 +370,7 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     if (mode === 'parent') exitParentFs();
     document.documentElement.classList.remove('lm-fs');
     document.body.classList.remove('lm-fs');
+    closeDock();
     document.documentElement.style.removeProperty('--ui-h');
     bindFsResize(false);
     try {
@@ -727,7 +729,7 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
   }
   function currentSize() {
     const n = Number(get('界面.设置.字号', 14));
-    return Number.isFinite(n) ? Math.min(24, Math.max(10, Math.round(n))) : 14;
+    return Number.isFinite(n) ? Math.min(24, Math.max(9, Math.round(n))) : 14;
   }
   function currentSfx() {
     const v = get('界面.设置.音效', true);
@@ -870,6 +872,8 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     $('#dock-sub').textContent = `${mains.length} 位主要人物 · ${minors.length} 位次要人物`;
     $('#mini-stack').innerHTML = mains.map(n => avatarHTML(n, 'mini')).join('') ||
       '<span class="mini-none">无人在场</span>';
+    const fabCount = $('#dock-fab-count');
+    if (fabCount) fabCount.textContent = String(mains.length + minors.length);
   }
 
   function renderPresentList() {
@@ -1154,6 +1158,7 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     $('#dock-toggle').setAttribute('aria-expanded', 'true');
     $('#dock-toggle-label').textContent = '收起';
     $('#dock-hint-title').textContent = '点击向下收起';
+    document.body.classList.add('dock-open');
   }
   function closeDock() {
     $('#dock').classList.remove('open');
@@ -1161,6 +1166,7 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     $('#dock-toggle').setAttribute('aria-expanded', 'false');
     $('#dock-toggle-label').textContent = '展开';
     $('#dock-hint-title').textContent = '点击向上展开';
+    document.body.classList.remove('dock-open');
   }
   function setTab(name) {
     UI.tab = name;
@@ -1205,6 +1211,8 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
       $('#dock').classList.contains('open') ? closeDock() : openDock();
     });
     $('#dock-mask').addEventListener('click', closeDock);
+    const dockFab = $('#dock-fab');
+    if (dockFab) dockFab.addEventListener('click', openDock);
     qa('.tab').forEach(tab => tab.addEventListener('click', () => setTab(tab.dataset.tab)));
 
     $('#history-open').addEventListener('click', openDrawer);
