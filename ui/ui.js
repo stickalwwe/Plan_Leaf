@@ -390,7 +390,7 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
   });
 
   /* ---------------- 楼层切换 ---------------- */
-  const FLOOR = { ownId: null, viewId: null, ids: [], latestId: null, generating: false, busy: false, pollTimer: null, newCount: 0 };
+  const FLOOR = { ownId: null, viewId: null, ids: [], latestId: null, generating: false, busy: false, pollTimer: null, newCount: 0, floorTalkCount: null };
   const GEN = { generating: false };
 
   function getParentContext() {
@@ -524,17 +524,18 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     const prevSd = await readFloorStat(FLOOR.ids[idx - 1]);
     return Math.max(0, curLen - talkLen(prevSd));
   }
-  function applyFloor(id, sd, newCount) {
+  function applyFloor(id, sd, delta) {
     const from = FLOOR.viewId;
     FLOOR.viewId = id;
-    FLOOR.newCount = newCount;
+    FLOOR.floorTalkCount = delta;
+    const live = FLOOR.latestId !== null && id === FLOOR.latestId;
+    FLOOR.newCount = live ? delta : 0;
     MSG_ID = id;
     DATA.value = sd;
     renderAll();
     renderFloorNav();
-    const live = FLOOR.latestId !== null && id === FLOOR.latestId;
     window.dispatchEvent(new CustomEvent('lm:floor-changed', {
-      detail: { from: from, to: id, latest: FLOOR.latestId, mode: live ? 'live' : 'history', newCount: newCount }
+      detail: { from: from, to: id, latest: FLOOR.latestId, mode: live ? 'live' : 'history', newCount: FLOOR.newCount }
     }));
   }
   async function tryGoFloor(id) {
@@ -544,9 +545,8 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
       toast('第 ' + (id + 1) + ' 楼暂无变量快照');
       return false;
     }
-    const live = FLOOR.latestId !== null && id === FLOOR.latestId;
-    const newCount = live ? await computeNewCount(id, sd) : 0;
-    applyFloor(id, sd, newCount);
+    const delta = await computeNewCount(id, sd);
+    applyFloor(id, sd, delta);
     return true;
   }
   async function stepFloor(dir) {
@@ -926,8 +926,14 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
       </div>
     </div>`;
   }
+  function feedTalk() {
+    const all = arr(get('谈话', []));
+    if (!Number.isFinite(FLOOR.floorTalkCount)) return all;
+    const n = Math.max(0, Math.min(all.length, FLOOR.floorTalkCount));
+    return all.slice(all.length - n);
+  }
   function renderFeed() {
-    const talk = arr(get('谈话', []));
+    const talk = feedTalk();
     const inner = $('#feed-inner');
     const html = talk.map(talkHTML).filter(Boolean).join('');
     inner.dataset.floorId = FLOOR.viewId === null ? '' : String(FLOOR.viewId);
@@ -939,7 +945,7 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
   }
 
   function renderCounter() {
-    const talk = arr(get('谈话', []));
+    const talk = feedTalk();
     const present = arr(get('在场人物', []));
     $('#counter').innerHTML = `<b>${talk.length}</b> 条对话 · <b>${present.length}</b> 人在场`;
   }
@@ -1175,15 +1181,19 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
 
   /* ---------------- 历史 ---------------- */
   function renderHistory() {
-    const talk = arr(get('谈话', []));
+    const talkAll = arr(get('谈话', []));
+    const talk = talkAll.slice(-100);
     const list = $('#history-list');
-    $('#hist-count').textContent = String(talk.length);
+    const histCount = $('#hist-count');
+    histCount.textContent = String(talk.length);
+    histCount.title = talkAll.length > 100 ? '仅显示最近 100 条' : '';
     if (!talk.length) {
       list.innerHTML = '<div class="empty">还没有记录。</div>';
       return;
     }
     const w = get('世界', {}) || {};
-    list.innerHTML = `<div class="hist-day">${esc([w['日期'], w['时段']].filter(Boolean).join(' · ') || '当前场景')}</div>` +
+    const dayNote = [w['日期'], w['时段']].filter(Boolean).join(' · ') || '当前场景';
+    list.innerHTML = `<div class="hist-day">${esc(dayNote)}${talkAll.length > 100 ? ' · 仅显示最近 100 条' : ''}</div>` +
       talk.map(seg => {
         const type = seg['类型'] || '旁白';
         if (type === '弹幕') {
@@ -1438,13 +1448,13 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     DATA.value = data || {};
     if (m) {
       refreshFloors();
-      if (FLOOR.latestId !== null && FLOOR.viewId !== FLOOR.latestId) {
-        FLOOR.newCount = 0;
-      } else {
-        FLOOR.newCount = await computeNewCount(FLOOR.viewId, DATA.value);
-      }
+      const delta = await computeNewCount(FLOOR.viewId, DATA.value);
+      FLOOR.floorTalkCount = delta;
+      if (FLOOR.latestId !== null && FLOOR.viewId !== FLOOR.latestId) FLOOR.newCount = 0;
+      else FLOOR.newCount = delta;
     } else {
-      FLOOR.newCount = talkLen(DATA.value);
+      FLOOR.floorTalkCount = talkLen(DATA.value);
+      FLOOR.newCount = FLOOR.floorTalkCount;
     }
     renderAll();
     if (m) {
