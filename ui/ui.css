@@ -19,6 +19,8 @@
   --font-serif:"Noto Serif SC","Source Han Serif SC","Songti SC",STSong,SimSun,serif;
 }
 *{box-sizing:border-box}
+/* 防止安卓 WebView / 微信内核按系统字号二次放大文字 */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 html,body{height:var(--ui-h);min-height:var(--ui-h);display:flow-root}
 html{background:transparent}
 body{
@@ -868,6 +870,7 @@ html.lm-fs .settings{max-height:calc(var(--ui-h) - 96px)}
 }
 @media (max-width:560px){
   .chat-head{padding:12px 14px 11px;gap:8px}
+  .custom input{font-size:16px}
   .floor-nav{padding:2px}
   .floor-btn{width:24px;height:24px;font-size:calc(14px * var(--fs,1))}
   .floor-label{min-width:36px;font-size:calc(8.5px * var(--fs,1))}

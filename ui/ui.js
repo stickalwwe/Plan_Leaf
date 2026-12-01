@@ -147,8 +147,9 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
   }
 
   /* ---------------- 全屏阅读 ---------------- */
-  const FS = { on: false, mode: null, host: null, style: null, savedScroll: 0, ancestors: [], resizeBound: false };
+  const FS = { on: false, mode: null, host: null, style: null, savedScroll: 0, ancestors: [], resizeBound: false, pwin: null, vvBound: false, vvResize: null, scale: 1 };
   let fsHinted = false;
+  let fsScaleHinted = false;
 
   function parentDoc() {
     try {
@@ -165,6 +166,45 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
   function fsHeight() {
     const vv = window.visualViewport;
     return Math.max(320, Math.round((vv && vv.height) || window.innerHeight || 780));
+  }
+  /* 按父页面的可视视口铺满：兼容手机浏览器缩放、地址栏伸缩与双指捏合 */
+  function applyHostViewport() {
+    if (!FS.host) return 1;
+    const win = FS.pwin || (FS.host.ownerDocument && FS.host.ownerDocument.defaultView);
+    if (!win) return 1;
+    const vv = win.visualViewport;
+    const w = Math.round(vv ? vv.width : win.innerWidth);
+    const h = Math.round(vv ? vv.height : win.innerHeight);
+    const x = Math.round(vv ? vv.offsetLeft : 0);
+    const y = Math.round(vv ? vv.offsetTop : 0);
+    FS.host.style.setProperty('--lm-fs-w', w + 'px');
+    FS.host.style.setProperty('--lm-fs-h', h + 'px');
+    FS.host.style.setProperty('--lm-fs-x', x + 'px');
+    FS.host.style.setProperty('--lm-fs-y', y + 'px');
+    FS.scale = vv ? (vv.scale || 1) : 1;
+    return FS.scale;
+  }
+  function bindHostViewport() {
+    const win = FS.pwin;
+    if (!win || FS.vvBound) return;
+    FS.vvBound = true;
+    FS.vvResize = function () { applyHostViewport(); };
+    if (win.visualViewport) {
+      win.visualViewport.addEventListener('resize', FS.vvResize);
+      win.visualViewport.addEventListener('scroll', FS.vvResize);
+    }
+    win.addEventListener('resize', FS.vvResize);
+  }
+  function unbindHostViewport() {
+    const win = FS.pwin;
+    if (!win || !FS.vvBound) return;
+    FS.vvBound = false;
+    if (win.visualViewport && FS.vvResize) {
+      win.visualViewport.removeEventListener('resize', FS.vvResize);
+      win.visualViewport.removeEventListener('scroll', FS.vvResize);
+    }
+    if (FS.vvResize) win.removeEventListener('resize', FS.vvResize);
+    FS.vvResize = null;
   }
   function syncFsSize() {
     if (!FS.on) return;
@@ -196,8 +236,8 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
   }
   const PARENT_FS_CSS = [
     'html.lm-fs-on,html.lm-fs-on body{overflow:hidden!important}',
-    '.lm-fs-host{position:fixed!important;inset:0!important;top:0!important;left:0!important;',
-    'width:100vw!important;height:100vh!important;height:100dvh!important;max-width:none!important;',
+    '.lm-fs-host{position:fixed!important;left:var(--lm-fs-x,0px)!important;top:var(--lm-fs-y,0px)!important;',
+    'width:var(--lm-fs-w,100vw)!important;height:var(--lm-fs-h,100dvh)!important;max-width:none!important;',
     'min-width:0!important;margin:0!important;border:0!important;border-radius:0!important;',
     'background:#0d0b12!important;z-index:2147483000!important}'
   ].join('');
@@ -238,6 +278,9 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
       fe.classList.add('lm-fs-host');
       fe.setAttribute('allowfullscreen', '');
       fe.setAttribute('allow', 'fullscreen');
+      FS.pwin = win;
+      applyHostViewport();
+      bindHostViewport();
     } catch (e) {
       console.warn('[泪眸湿韶华] 全屏接管失败', e);
     }
@@ -247,7 +290,8 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     const host = FS.host;
     const style = FS.style;
     const scroll = FS.savedScroll;
-    FS.host = null; FS.style = null;
+    unbindHostViewport();
+    FS.host = null; FS.style = null; FS.pwin = null; FS.scale = 1;
     try {
       const pdoc = host.ownerDocument;
       pdoc.documentElement.classList.remove('lm-fs-on');
@@ -257,6 +301,7 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
       });
       FS.ancestors = [];
       host.classList.remove('lm-fs-host');
+      ['--lm-fs-w', '--lm-fs-h', '--lm-fs-x', '--lm-fs-y'].forEach(function (p) { host.style.removeProperty(p); });
       if (style && style.parentNode) style.parentNode.removeChild(style);
       const sc = pdoc.scrollingElement || pdoc.documentElement;
       if (sc) sc.scrollTop = scroll;
@@ -299,7 +344,10 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     if (native) {
       tryOrientationLock();
     } else if (FS.mode === 'parent') {
-      if (!fsHinted) {
+      if (FS.scale > 1.05 && !fsScaleHinted) {
+        fsScaleHinted = true;
+        toast('检测到页面放大，已按可视区域铺满；双指捏合可恢复正常');
+      } else if (!fsHinted) {
         fsHinted = true;
         toast('已铺满可视区域 · 地址栏需用浏览器全屏');
       }
