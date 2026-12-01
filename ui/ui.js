@@ -636,6 +636,7 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
       if (ta) {
         ta.value = String(text);
         ta.dispatchEvent(new Event('input', { bubbles: true }));
+        ta.dispatchEvent(new Event('change', { bubbles: true }));
       }
       if (btn) {
         btn.click();
@@ -647,12 +648,13 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
   function sendAction(text) {
     const t = String(text == null ? '' : text).trim();
     if (!t) return;
-    if (slashSend(t)) {
-      ensureGeneration();
+    /* 优先走酒馆真实发送按钮：发送与生成各一次，避免 /send 只发不生成 */
+    if (clickSend(t)) {
       toast('已发送');
       return;
     }
-    if (clickSend(t)) {
+    if (slashSend(t)) {
+      ensureGeneration();
       toast('已发送');
       return;
     }
