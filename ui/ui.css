@@ -485,6 +485,26 @@ img{display:block}
 .tier-chip i{font-size:calc(7.5px * var(--fs,1));opacity:.85}
 .tier-note{width:100%;font-size:calc(8.5px * var(--fs,1));letter-spacing:.05em;color:#b3a4bc;margin-top:1px}
 
+/* 新头像切换（正常图 / 好感度100色图轮播 / 昔涟形态切换） */
+.av-deck{display:flex;flex-direction:column;gap:6px;margin-top:11px;padding-top:10px;border-top:1px dashed rgba(170,140,185,.18)}
+.av-deck .av-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.av-deck .tl{display:inline-flex;align-items:center;gap:5px;flex:none;font-size:calc(8.5px * var(--fs,1));letter-spacing:.1em;color:#b0a1ba;margin-right:2px}
+.av-deck .tl i{font-size:calc(9px * var(--fs,1));color:#c79ac4}
+.av-chip{
+  min-width:27px;height:22px;padding:0 8px;border-radius:8px;
+  display:inline-flex;align-items:center;justify-content:center;gap:3px;
+  font-size:calc(9px * var(--fs,1));font-variant-numeric:tabular-nums;letter-spacing:.02em;color:#8a768f;
+  background:rgba(255,255,255,.72);border:1px solid rgba(255,255,255,.95);
+  box-shadow:0 3px 8px rgba(150,110,150,.08);
+  transition:transform .16s ease,color .16s ease,border-color .16s ease,box-shadow .16s ease;
+}
+.av-chip:hover:not(:disabled){transform:translateY(-1px);color:#a26489;border-color:rgba(246,178,208,.9)}
+.av-chip.on{background:linear-gradient(120deg,#f7a6c9,#c9a9f7);color:#fff;border-color:rgba(255,255,255,.6);box-shadow:0 6px 14px rgba(198,130,190,.3)}
+.av-chip:disabled{opacity:.42;cursor:not-allowed;box-shadow:none;color:#a295ad}
+.av-chip i{font-size:calc(7.5px * var(--fs,1));opacity:.85}
+.av-note{font-size:calc(8.5px * var(--fs,1));letter-spacing:.05em;color:#b3a4bc}
+#present-detail .avatar.lg{--av-h:80px}
+
 /* 大图预览 */
 .lightbox{
   position:absolute;inset:0;z-index:140;display:flex;align-items:center;justify-content:center;padding:30px;

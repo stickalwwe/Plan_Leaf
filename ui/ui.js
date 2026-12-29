@@ -59,7 +59,9 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
        'https://cdn.jsdelivr.net/gh/你的用户名/leimou-assets@main/'
        'https://raw.githubusercontent.com/你的用户名/leimou-assets/main/'
      也可在酒馆里预先定义 window.LEIMOU_ASSET_BASE 覆盖此值 */
-  const ASSET_BASE = 'https://cdn.jsdelivr.net/gh/stickalwwe/Plan_Leaf@main/';
+  const ASSET_BASE = (typeof window !== 'undefined' && window.LEIMOU_ASSET_BASE)
+    ? String(window.LEIMOU_ASSET_BASE)
+    : 'https://cdn.jsdelivr.net/gh/stickalwwe/Plan_Leaf@main/';
   function assetUrl(p) {
     if (!p) return '';
     if (/^(https?:)?\/\//i.test(p) || p.indexOf('data:') === 0) return p;
@@ -710,7 +712,108 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     if (p.length === 1) return p[0];
     return p[0] + p.slice(1).map(x => (x.charAt(0) === 'b' ? 'ᵇ' : '·' + x)).join('');
   }
+  /* ---------- 新头像系统（全人物/新头像）：正常图 / 好感度100色图轮播 / 昔涟三形态通用 ---------- */
+  const NEW_AVATAR_ROOT = '全人物/新头像';
+  const XI_LIAN_FORMS = ['大昔涟', '小昔涟', '德谬歌'];
+  const AVATAR_SPECS = {
+    '爱莉希雅': { dir: '爱莉希雅', nsfw: 4 },
+    '爱莉希雅（记忆体）': { dir: '爱莉希雅记忆体', nsfw: 2 },
+    '大昔涟': { dir: '昔涟', forms: XI_LIAN_FORMS, self: '大昔涟', nsfw: 3 },
+    '小昔涟': { dir: '昔涟', forms: XI_LIAN_FORMS, self: '小昔涟', nsfw: 3 },
+    '德谬歌': { dir: '昔涟', forms: XI_LIAN_FORMS, self: '德谬歌', nsfw: 3 },
+    '暗墓昔': { dir: '暗墓昔', nsfw: 2 },
+    '知更鸟': { dir: '知更鸟', nsfw: 2 },
+    '爱弥斯': { dir: '爱弥斯', nsfw: 3 },
+    '三月七': { dir: '三月七', nsfw: 1 },
+    '大黑塔': { dir: '大黑塔', nsfw: 1 },
+    '尤诺': { dir: '尤诺', nsfw: 1 },
+    '流萤': { dir: '流萤', nsfw: 2 },
+    '遐蝶': { dir: '遐蝶', nsfw: 1 },
+    '风堇': { dir: '风堇', nsfw: 1 },
+    '达妮娅': { dir: '达妮娅', nsfw: 1 },
+    '蕾米埃尔·丹': { dir: '蕾米埃尔·丹', nsfw: 2 },
+    '今汐': { dir: '今汐', nsfw: 0 },
+    '伊甸': { dir: '伊甸', nsfw: 0 },
+    '凯文': { dir: '凯文', nsfw: 0 },
+    '刻晴': { dir: '刻晴', nsfw: 0 },
+    '奥托': { dir: '奥托', nsfw: 0 },
+    '灵砂': { dir: '灵砂', nsfw: 0 },
+    '神里绫华': { dir: '神里绫华', nsfw: 0 },
+    '科斯魔': { dir: '科斯魔', nsfw: 0 },
+    '菲比': { dir: '菲比', nsfw: 0 }
+  };
+  const AVATAR_ALIAS = {
+    '爱莉希雅记忆体': '爱莉希雅（记忆体）', '乐土爱莉': '爱莉希雅（记忆体）', '记忆体爱莉': '爱莉希雅（记忆体）',
+    '黑塔': '大黑塔', '黑塔人偶': '大黑塔',
+    '蕾米埃尔': '蕾米埃尔·丹',
+    '神里凌华': '神里绫华', '白鹭公主': '神里绫华',
+    '玉衡星': '刻晴', '凯文·卡斯兰娜': '凯文', '奥托·阿波卡利斯': '奥托'
+  };
+  const AV_STATE = {};
+  const AV_TICK_MS = 4500;
+
+  function avatarSpec(name) {
+    const key = String(name || '');
+    const canonical = AVATAR_ALIAS[key] || key;
+    const spec = AVATAR_SPECS[canonical];
+    return spec ? { canonical, spec } : null;
+  }
+  function nsfwKeys(spec) {
+    const out = [];
+    for (let i = 1; i <= (spec.nsfw || 0); i++) out.push('色图' + i);
+    return out;
+  }
+  function avatarAffinity(name) { return Number(get('人物.' + name + '.好感度', 0)) || 0; }
+  function avatarState(name, spec) {
+    let st = AV_STATE[name];
+    if (!st) st = AV_STATE[name] = { key: '', auto: false, form: spec.forms ? spec.self : '', wasLocked: false };
+    if (spec.forms) {
+      const savedForm = String(get('人物.' + name + '.头像.形态', '') || '').trim();
+      if (!spec.forms.includes(st.form)) st.form = spec.forms.includes(savedForm) ? savedForm : spec.self;
+    }
+    const aff = avatarAffinity(name);
+    const nsfw = nsfwKeys(spec);
+    const unlocked = aff >= 100 && nsfw.length > 0;
+    if (!st.key) {
+      const savedKey = String(get('人物.' + name + '.头像.档位', '') || '').trim();
+      if (unlocked) {
+        if (savedKey === '正常图') { st.key = '正常图'; st.auto = false; }
+        else if (nsfw.includes(savedKey)) { st.key = savedKey; st.auto = true; }
+        else { st.key = nsfw[0]; st.auto = true; }
+      } else { st.key = '正常图'; st.auto = false; st.wasLocked = true; }
+    } else if (!unlocked) {
+      st.key = '正常图'; st.auto = false; st.wasLocked = true;
+    } else if (st.wasLocked) {
+      st.wasLocked = false; st.key = nsfw[0]; st.auto = true;
+    } else if (st.key !== '正常图' && !nsfw.includes(st.key)) {
+      st.key = nsfw[0]; st.auto = true;
+    }
+    return { st, aff, nsfw, unlocked, form: spec.forms ? st.form : null };
+  }
+  function avatarPath(spec, form, key) {
+    const sub = spec.forms ? spec.dir + '/' + form : spec.dir;
+    return NEW_AVATAR_ROOT + '/' + sub + '/' + key + '.webp';
+  }
   function avatarOf(name) {
+    const found = avatarSpec(name);
+    if (found) {
+      const spec = found.spec;
+      const info = avatarState(name, spec);
+      const key = info.st.key;
+      const variantOf = k => {
+        const sub = spec.forms ? spec.dir + '/' + info.form : spec.dir;
+        return {
+          thumb: assetUrl(NEW_AVATAR_ROOT + '/thumbs/' + sub + '/' + k + '.webp'),
+          view: assetUrl(NEW_AVATAR_ROOT + '/view/' + sub + '/' + k + '.webp')
+        };
+      };
+      const cur = variantOf(key);
+      return {
+        mode: 'new', canonical: found.canonical, spec, form: info.form, key,
+        auto: info.st.auto, unlocked: info.unlocked, nsfw: info.nsfw, aff: info.aff,
+        tier: key, thumb: cur.thumb, view: cur.view, fy: '50%', variantOf
+      };
+    }
     const av = get('人物.' + name + '.头像', {}) || {};
     const dir = av['目录'] || '';
     const list = arr(av['列表']).map(String).sort((a, b) => tierRank(a) - tierRank(b));
@@ -719,7 +822,7 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     let tier = av['档位'] ? String(av['档位']) : '10';
     if (unlocked.length && !unlocked.includes(tier)) tier = unlocked[0];
     return {
-      dir, list, unlocked, tier,
+      mode: 'legacy', dir, list, unlocked, tier,
       thumb: dir ? assetUrl('全人物/thumbs/' + dir + '/' + tier + '.jpg') : '',
       view: dir ? assetUrl('全人物/view/' + dir + '/' + tier + '.jpg') : '',
       fy: av['焦点'] || '22%'
@@ -727,7 +830,9 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
   }
   function avatarHTML(name, cls) {
     if (!name) return '';
-    if (!get('人物.' + name)) {
+    const found = avatarSpec(name);
+    const exists = !!get('人物.' + name);
+    if (!found && !exists) {
       const mono = esc(String(name).slice(0, 1));
       return `<span class="avatar ${cls || ''} mono" style="background:linear-gradient(145deg,#e0cfe6,#c5b3d1)">${mono}</span>`;
     }
@@ -737,10 +842,117 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     }
     return `<span class="avatar ${cls || ''} zoom" style="--fy:${esc(av.fy)}"
       data-zoom="${esc(av.view)}" data-zoom-name="${esc(name)}" data-zoom-tier="${esc(av.tier)}"
+      data-avatar-key="${esc(av.key || av.tier || '')}"
       role="button" tabindex="0" aria-label="查看 ${esc(name)} 大图">
       <img src="${esc(av.thumb)}" alt="${esc(name)}" loading="lazy">
     </span>`;
   }
+  function avatarDeckHTML(name, av) {
+    if (!av) return '';
+    if (av.mode === 'legacy') {
+      if (!av.list.length) return '';
+      const affinity = Number(get('人物.' + name + '.好感度', 0)) || 0;
+      const chips = av.list.map(k => {
+        const open = affinity >= tierValue(k);
+        const on = k === av.tier;
+        return `<button class="tier-chip${on ? ' on' : ''}" type="button" data-tier="${esc(k)}" ${open ? '' : 'disabled'}
+          title="${open ? '好感度 ' + esc(k) + ' · 已解锁' : '好感度 ' + esc(k) + ' 解锁'}">${esc(tierLabel(k))}${open ? '' : '<i class="fa-solid fa-lock" aria-hidden="true"></i>'}</button>`;
+      }).join('');
+      return `<div class="tier-strip">
+        <span class="tl"><i class="fa-regular fa-images" aria-hidden="true"></i>头像</span>
+        ${chips}
+        <span class="tier-note">已解锁 ${av.unlocked.length} / ${av.list.length} 张 · 好感度每提升 10 点解锁下一张</span>
+      </div>`;
+    }
+    const spec = av.spec;
+    const parts = [];
+    if (spec.forms) {
+      parts.push(`<div class="av-row"><span class="tl"><i class="fa-solid fa-shapes" aria-hidden="true"></i>形态</span>${spec.forms.map(f =>
+        `<button class="av-chip${av.form === f ? ' on' : ''}" type="button" data-avform="${esc(f)}">${esc(f)}形态</button>`).join('')}</div>`);
+    }
+    if (av.nsfw.length) {
+      const mk = (k, locked) => `<button class="av-chip${av.key === k ? ' on' : ''}" type="button" data-avkey="${esc(k)}"${locked ? ' disabled' : ''}>${esc(k)}${locked ? '<i class="fa-solid fa-lock" aria-hidden="true"></i>' : ''}</button>`;
+      const btns = [mk('正常图', false)].concat(av.nsfw.map(k => mk(k, !av.unlocked))).join('');
+      parts.push(`<div class="av-row"><span class="tl"><i class="fa-regular fa-images" aria-hidden="true"></i>头像</span>${btns}</div>`);
+      parts.push(`<div class="av-note">${av.unlocked ? (av.auto ? '好感度 100 · 色图轮播中，可点击按钮切换' : '好感度 100 · 已暂停轮播，点击色图继续轮播') : '当前显示正常图 · 好感度 100 解锁色图轮播'}</div>`);
+    }
+    return parts.length ? `<div class="av-deck">${parts.join('')}</div>` : '';
+  }
+  function syncAvatarDOM(name) {
+    const av = avatarOf(name);
+    if (av.mode !== 'new') return;
+    qa('.avatar[data-zoom-name]').forEach(el => {
+      if (el.getAttribute('data-zoom-name') !== name) return;
+      const img = el.querySelector('img');
+      if (img) img.src = av.thumb;
+      el.setAttribute('data-zoom', av.view);
+      el.setAttribute('data-zoom-tier', av.key);
+      el.setAttribute('data-avatar-key', av.key);
+    });
+    if (UI.selectedChar === name) {
+      const deck = document.querySelector('#present-detail .av-deck');
+      if (!deck) return;
+      qa('.av-chip[data-avkey]', deck).forEach(b => b.classList.toggle('on', b.getAttribute('data-avkey') === av.key));
+      qa('.av-chip[data-avform]', deck).forEach(b => b.classList.toggle('on', b.getAttribute('data-avform') === av.form));
+      const note = deck.querySelector('.av-note');
+      if (note) note.textContent = av.unlocked ? (av.auto ? '好感度 100 · 色图轮播中，可点击按钮切换' : '好感度 100 · 已暂停轮播，点击色图继续轮播') : '当前显示正常图 · 好感度 100 解锁色图轮播';
+    }
+  }
+  async function handleAvatarKeyClick(name, key) {
+    const found = avatarSpec(name);
+    if (!found) return;
+    const info = avatarState(name, found.spec);
+    if (key !== '正常图' && (!info.unlocked || !info.nsfw.includes(key))) return;
+    info.st.key = key;
+    info.st.auto = key !== '正常图';
+    info.st.wasLocked = false;
+    setPath(stat(), '人物.' + name + '.头像.档位', key);
+    renderPresentList();
+    renderDockBar();
+    syncAvatarDOM(name);
+    const ok = await writeStat(sd => setPath(sd, '人物.' + name + '.头像.档位', key));
+    if (ok) toast(key === '正常图' ? '已切换为正常图' : '头像已切换：' + key);
+  }
+  async function handleAvatarFormClick(name, form) {
+    const found = avatarSpec(name);
+    if (!found || !found.spec.forms || !found.spec.forms.includes(form)) return;
+    let st = AV_STATE[name];
+    if (!st) st = AV_STATE[name] = { key: '', auto: false, form, wasLocked: false };
+    st.form = form;
+    const aff = avatarAffinity(name);
+    const nsfw = nsfwKeys(found.spec);
+    if (aff >= 100 && nsfw.length) { st.key = nsfw[0]; st.auto = true; st.wasLocked = false; }
+    else { st.key = '正常图'; st.auto = false; }
+    setPath(stat(), '人物.' + name + '.头像.形态', form);
+    setPath(stat(), '人物.' + name + '.头像.档位', st.key);
+    renderPresentList();
+    renderDockBar();
+    syncAvatarDOM(name);
+    const ok = await writeStat(sd => {
+      setPath(sd, '人物.' + name + '.头像.形态', form);
+      setPath(sd, '人物.' + name + '.头像.档位', st.key);
+    });
+    if (ok) toast('已切换形态：' + form + '形态');
+  }
+  setInterval(() => {
+    Object.keys(AV_STATE).forEach(name => {
+      const st = AV_STATE[name];
+      if (!st || !st.auto) return;
+      const found = avatarSpec(name);
+      if (!found) return;
+      const aff = avatarAffinity(name);
+      const nsfw = nsfwKeys(found.spec);
+      if (aff < 100 || !nsfw.length) {
+        st.key = '正常图'; st.auto = false; st.wasLocked = true;
+        syncAvatarDOM(name);
+        return;
+      }
+      const idx = nsfw.indexOf(st.key);
+      st.key = nsfw[(idx + 1) % nsfw.length];
+      syncAvatarDOM(name);
+    });
+  }, AV_TICK_MS);
+  window.__LM_AV_SYNC__ = syncAvatarDOM;
 
   /* ---------------- 抬头 HUD ---------------- */
   function renderHud() {
@@ -1032,7 +1244,7 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
           <div class="dt-id">
             <h4>${esc(name)}<em>MINOR CHARACTER</em></h4>
             <p>${esc(m['身份'] || '')}</p>
-            <div class="dt-tags"><span class="gray">${esc(m['标签'] || '次要人物')}</span><span class="gray">次要人物 · 无头像</span></div>
+            <div class="dt-tags"><span class="gray">${esc(m['标签'] || '次要人物')}</span><span class="gray">${avatarSpec(name) ? '次要人物 · 图鉴头像' : '次要人物 · 无头像'}</span></div>
           </div>
         </div>
         <div class="profile-list">
@@ -1045,12 +1257,6 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
 
     const affinity = Number(c['好感度']) || 0;
     const av = avatarOf(name);
-    const chips = av.list.map(k => {
-      const open = affinity >= tierValue(k);
-      const on = k === av.tier;
-      return `<button class="tier-chip${on ? ' on' : ''}" type="button" data-tier="${esc(k)}" ${open ? '' : 'disabled'}
-        title="${open ? '好感度 ' + esc(k) + ' · 已解锁' : '好感度 ' + esc(k) + ' 解锁'}">${esc(tierLabel(k))}${open ? '' : '<i class="fa-solid fa-lock" aria-hidden="true"></i>'}</button>`;
-    }).join('');
 
     box.innerHTML = `<div class="detail-card">
       <div class="detail-top">
@@ -1062,11 +1268,7 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
         </div>
         <div class="aff-ring" style="--v:${affinity}"><b>${affinity}</b><span>好感度</span></div>
       </div>
-      ${av.list.length ? `<div class="tier-strip">
-        <span class="tl"><i class="fa-regular fa-images" aria-hidden="true"></i>头像</span>
-        ${chips}
-        <span class="tier-note">已解锁 ${av.unlocked.length} / ${av.list.length} 张 · 好感度每提升 10 点解锁下一张</span>
-      </div>` : ''}
+      ${avatarDeckHTML(name, av)}
       ${c['语录'] ? `<p class="detail-quote">“${esc(c['语录'])}”</p>` : ''}
       <div class="profile-list">
         <div class="profile-row"><b><i class="fa-regular fa-face-smile" aria-hidden="true"></i>外貌</b><span class="pv">${esc(c['外貌'] || '—')}</span></div>
@@ -1087,6 +1289,12 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
         const ok = await writeStat(sd => setPath(sd, '人物.' + name + '.头像.档位', key));
         if (ok) toast('头像已切换并写入变量');
       });
+    });
+    qa('#present-detail .av-chip[data-avkey]').forEach(btn => {
+      btn.addEventListener('click', () => { handleAvatarKeyClick(name, btn.dataset.avkey); });
+    });
+    qa('#present-detail .av-chip[data-avform]').forEach(btn => {
+      btn.addEventListener('click', () => { handleAvatarFormClick(name, btn.dataset.avform); });
     });
   }
 
@@ -1327,7 +1535,8 @@ console.log('[泪眸湿韶华] UI v2.2 已加载');
     $('#lb-img').src = src;
     $('#lb-img').alt = (name || '') + ' 头像';
     $('#lb-name').textContent = name || '';
-    $('#lb-tier').textContent = tier ? '好感度 ' + tier : '';
+    const label = tier ? (/^[0-9]/.test(String(tier)) && String(tier).indexOf('-') < 0 ? '好感度 ' + tier : tier) : '';
+    $('#lb-tier').textContent = label;
     $('#lightbox').classList.add('show');
   }
   function closeLightbox() { $('#lightbox').classList.remove('show'); }
