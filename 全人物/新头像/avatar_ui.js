@@ -185,6 +185,20 @@
   function clsOf(el) {
     return String(el.className || '').replace(/\bavatar\b/, '').replace(/\bmono\b/, '').replace(/\s+/g, ' ').trim();
   }
+  function speakerFromTag(text) {
+    var t = String(text || '').trim();
+    if (t.charAt(0) === '（') t = t.slice(1);
+    /* 先按完整角色名 / 别名做最长前缀匹配，兼容名字自带括号（如 爱莉希雅（记忆体））与「名字·服饰」格式 */
+    var best = '';
+    var cands = Object.keys(SPECS).concat(Object.keys(ALIAS));
+    for (var i = 0; i < cands.length; i++) {
+      var c = cands[i];
+      if (c.length > best.length && t.indexOf(c) === 0) best = c;
+    }
+    if (best) return ALIAS[best] || best;
+    var m = t.match(/^([^·）]+)/);
+    return m ? m[1].trim() : '';
+  }
   function ensureMonoAvatars() {
     document.querySelectorAll('#present-list .char-item[data-char] .avatar.mono').forEach(function (mono) {
       var btn = mono.closest('.char-item');
@@ -196,9 +210,8 @@
       var msg = mono.closest('.msg');
       var tag = msg ? msg.querySelector('.speaker-tag') : null;
       if (!tag) return;
-      var m = String(tag.textContent || '').match(/^（([^·）]+)/);
-      if (!m) return;
-      var name = m[1].trim();
+      var name = speakerFromTag(tag.textContent);
+      if (!name) return;
       var info = stateOf(name);
       if (info) mono.outerHTML = avSpanHTML(name, clsOf(mono), info);
     });
