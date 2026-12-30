@@ -212,6 +212,22 @@
         if (info) mono.outerHTML = avSpanHTML(name, clsOf(mono), info);
       }
     }
+    document.querySelectorAll('#relation-list .rel-item[data-rel] .avatar.mono').forEach(function (mono) {
+      var btn = mono.closest('.rel-item');
+      var name = btn ? btn.getAttribute('data-rel') : '';
+      var info = name ? stateOf(name) : null;
+      if (info) mono.outerHTML = avSpanHTML(name, clsOf(mono), info);
+    });
+    var relTop = document.querySelector('#relation-detail .rel-detail-top');
+    if (relTop) {
+      var rmono = relTop.querySelector('.avatar.mono');
+      if (rmono) {
+        var rbtn = document.querySelector('#relation-list .rel-item.active');
+        var rname = rbtn ? rbtn.getAttribute('data-rel') : '';
+        var rinfo = rname ? stateOf(rname) : null;
+        if (rinfo) rmono.outerHTML = avSpanHTML(rname, clsOf(rmono), rinfo);
+      }
+    }
     var stack = document.getElementById('mini-stack');
     if (stack) {
       var mains = [];
